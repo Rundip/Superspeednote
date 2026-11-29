@@ -191,7 +191,7 @@ function selClip() {
     for (let q = li.parentElement; q && q !== editor && q.nodeName !== 'TD'; q = q.parentElement) if (isList(q)) depth++;
     const L = li.parentElement;
     const mark = li.classList.contains('nob') ? '' : L.classList.contains('checklist') ? (li.dataset.checked === 'true' ? '☑ ' : '☐ ')
-      : L.nodeName === 'OL' ? olLabel(li) : '• ';
+      : L.nodeName === 'OL' ? olLabel(li) : L.dataset.type === 'dash' ? '- ' : '• ';
     return ('    '.repeat(Math.max(0, depth - 1)) + mark).replace(/ /g, ' ');   // non-breaking: the spaces survive pasting
   });
   const box = document.createElement('div');
@@ -684,6 +684,8 @@ editor.addEventListener('contextmenu', e => {
       { label: '표 통째로 선택', icon: 'i-table', kbd: 'Alt+↑/↓ 옮기기', action: () => selectObj(t) },
       { label: '표 삭제', icon: 'i-trash', danger: true, action: () => tableOp('delTable', t, td) });
   } else if (!img) {                             // text formatting means nothing for a picture
+    const om = olMenu(closestSel('li'));          // a numbered line: start again from 1 / carry on / its numbering
+    if (om.length) items.push({ sep: true }, ...om);
     const pre = e.target.closest && e.target.closest('pre');
     if (pre && !pre.closest('td')) items.push({ sep: true },
       { label: '코드란 통째로 선택', kbd: 'Esc', action: () => selectObj(pre) },

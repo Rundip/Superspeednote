@@ -139,7 +139,7 @@ const EXPORT_LIST_CSS = '@counter-style ko-ga{system:alphabetic;symbols:"가" "�
   'ol[data-type=upper]{list-style-type:upper-alpha}ol[data-type=num-paren]{list-style-type:ko-num-paren}ol[data-type=ga-paren]{list-style-type:ko-ga-paren}' +
   'ol[data-type=alpha-paren]{list-style-type:ko-az-paren}ol[data-type=upper-paren]{list-style-type:ko-AZ-paren}ol[data-type=num-wrap]{list-style-type:ko-num-wrap}' +
   'ol[data-type=ga-wrap]{list-style-type:ko-ga-wrap}ol[data-type=circle]{list-style-type:ko-circle}ol[data-type=ga-circle]{list-style-type:ko-ga-circle}' +
-  'li.nob{display:block}ul.checklist li.nob::before{content:none}';
+  'ul[data-type=dash]{list-style-type:"- "}li.nob{display:block}ul.checklist li.nob::before{content:none}';
 // a Windows file name that reads as the note's name (the same rule as the readable copies in the 메모 folder):
 // refused characters become their full-width twins, at most 80 characters, never a device name
 // (Windows' refused characters, and the ones Chromium would swap for '_' in a dropped file's name: invisible

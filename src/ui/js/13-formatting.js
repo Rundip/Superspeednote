@@ -193,9 +193,10 @@ function liftItem(li) {
   placeCaret(moved, false);
   return moved;
 }
-// two lists that show their lines the same way (bullets, to-dos, or the same numbering) at the same depth
+// two lists that show their lines the same way (bullets, dashes, to-dos, or the same numbering) at the same depth
 function sameKind(A, B) {
-  return A.nodeName === B.nodeName && A.classList.contains('checklist') === B.classList.contains('checklist') && (A.nodeName !== 'OL' || olKind(A) === olKind(B));
+  return A.nodeName === B.nodeName && A.classList.contains('checklist') === B.classList.contains('checklist') &&
+    (A.nodeName === 'OL' ? olKind(A) === olKind(B) : (A.dataset.type || '') === (B.dataset.type || ''));
 }
 // one level in: the line joins the sub-list right above it (or starts one). Its own sub-items stay where they are -
 // on the level it moves to - as the lines after it in that list, numbered on with it, the way word processors do it
@@ -245,10 +246,34 @@ function sinkItem(li) {
   if (nx && isList(nx) && sameKind(T, nx)) { while (nx.firstChild) T.appendChild(nx.firstChild); nx.remove(); }
   if (T.classList.contains('checklist')) { if (!li.dataset.checked) li.dataset.checked = 'false'; } else delete li.dataset.checked;
 }
+// The list lines a selection covers, as it shows them: each one with some of its own text selected (a line in
+// between with no text too). A selection that starts at the very end of the line above or ends at the very start
+// of the line below (Shift+↓ from a line start, a triple click) leaves that line out - it moved along, unlit. It may
+// start or end on a normal line ("3. 가설" with its sub-items under it).
+function selLis(r) {
+  const out = $$('li', editor).filter(li => {
+    if (li.closest('td') || !r.intersectsNode(li)) return false;
+    const q = document.createRange(); q.selectNodeContents(li);
+    const sub = [...li.children].find(isList);      // pasted shape: its sub-items inside it are lines of their own
+    if (sub) q.setEndBefore(sub);
+    const a = q.comparePoint(r.startContainer, r.startOffset), z = q.comparePoint(r.endContainer, r.endOffset);
+    if (a > 0 || z < 0) return false;
+    if (!q.toString() && !q.cloneContents().querySelector('img')) return a < 0 && z > 0;   // an empty line: inside the selection
+    if (a === 0) q.setStart(r.startContainer, r.startOffset);
+    if (z === 0) q.setEnd(r.endContainer, r.endOffset);
+    return !!q.toString() || !!q.cloneContents().querySelector('img');
+  });
+  if (!out.length) {                               // only the break between two lines: the line it starts on
+    const n = r.startContainer, li = (n.nodeType === 3 ? n.parentNode : n).closest('li');
+    if (li && editor.contains(li) && !li.closest('td')) out.push(li);
+  }
+  return out;
+}
 // Tab / Shift+Tab on a list line: indent / outdent the line, keeping checklists checklists
 function listIndent(out) {
   const li = closestSel('li'), r = selRange();
-  if (li && r && li.contains(r.startContainer) && li.contains(r.endContainer) && !li.closest('td')) {   // one line: done by hand,
+  const endLi = r && (r.endContainer.nodeType === 3 ? r.endContainer.parentNode : r.endContainer).closest('li');
+  if (li && r && endLi === li && !li.closest('td')) {   // one line: done by hand,
     const k = [textOffset(li, r.startContainer, r.startOffset), textOffset(li, r.endContainer, r.endOffset)];   // caret kept
     edit(() => {
       const moved = out ? liftItem(li) : (sinkItem(li), li);
@@ -260,7 +285,7 @@ function listIndent(out) {
   // several lines: each list line in the selection moves one level (top to bottom in, bottom to top out); the
   // selection then covers the same lines again
   if (!r) return;
-  const lis = $$('li', editor).filter(x => r.intersectsNode(x) && !x.closest('td'));
+  const lis = selLis(r);
   if (!lis.length) return;
   edit(() => {
     const moved = [];
@@ -391,17 +416,82 @@ function toggleList(kind) {
   // (no caret, clear background) onto the text it takes out of a list: that wrapper goes
   if (onCells(c => { editor.classList.remove('cellnav'); listInner(kind); plainSpans(c); })) return;
   if (needsRoot()) ensureRoot();
+  if ((kind === 'ol' || kind === 'ul') && typedMarker(kind)) return;   // "3. 가설" / "- 참고" written as text: listed by that mark
   const keep = caretKeep();                       // making a list keeps the caret where you were typing
   // in a cell being edited: the caret's place in the cell's text, kept the same way
   const td = !keep && closestSel('td'), r0 = td && selRange();
   const keepTd = r0 ? [textOffset(td, r0.startContainer, r0.startOffset), textOffset(td, r0.endContainer, r0.endOffset)] : null;
+  const plain = kind === 'ol' && !td && !closestSel('li');   // a normal line made a numbered one
+  let carried = false;
   edit(() => {
     listInner(kind);
     const li = closestSel('li');
     if (li) { liftList(); if (keep) setSelOffsets(li, keep[0], keep[1]); }
     if (keepTd && td.isConnected) setSelOffsets(td, keepTd[0], keepTd[1]);
+    if (plain && li) carried = carryAbove(li.parentElement);
   });
   updateToolbar();
+  if (carried && !st.tipOlCarry) { st.tipOlCarry = 1; saveStateSoon(); toast('위 번호에 이어서 매겼어요 · 1부터 시작하려면 오른쪽 클릭 › 1부터 다시 시작'); }
+}
+// The number button on a normal line under a numbered list further up (blank lines, text, a table between it) carries
+// that list on, the way word processors do: "3." under "2. 현황" and its sub-items, not "1.". A heading between
+// starts a new section: a list of its own from 1. (Right under a list Chrome joins the line to it anyway.)
+function carryAbove(L) {
+  if (!L || L.nodeName !== 'OL' || L.parentNode !== editor) return false;
+  const r = selRange();
+  if (!r || !L.firstElementChild || !r.intersectsNode(L.firstElementChild)) return false;   // joined to the list above
+  for (let b = L.previousElementSibling; b; b = b.previousElementSibling) {
+    if (/^H[1-6]$/.test(b.nodeName)) return false;
+    if (b.nodeName !== 'OL') continue;
+    const last = lastNum(b);
+    if (!last) return false;
+    L.dataset.type = olKind(b);
+    L.dataset.start = last + 1;
+    return true;
+  }
+  return false;
+}
+// Chrome joins a list it makes to the list right above or below it, whatever kind that one is: "[] " typed under
+// bullets turned all of them into to-dos, a bullet under to-dos became a to-do, "1) " over a "1." list made it
+// 2) 3). (Backspace right after it then put the line back above the whole list - the caret jumped up there.) The
+// lists next to the line(s) are noted first; their lines go back to a list of their own, as they were, unless they
+// are the same kind (same(n): one list, as typed).
+function neighbours(a, b) {
+  const note = L => isList(L) ? { kids: [...L.children], tag: L.nodeName, cls: L.className, type: L.dataset.type, start: L.dataset.start, shows: L.nodeName === 'OL' ? olKind(L) : '' } : null;
+  const ta = topLevel(a), tb = topLevel(b);
+  return [note(ta && ta.previousElementSibling), note(tb && tb.nextElementSibling)];
+}
+function unjoin(nb, mine, same) {
+  nb.forEach((n, i) => {
+    if (!n || !mine || same(n)) return;
+    const kids = n.kids.filter(c => c.parentElement === mine);
+    if (!kids.length) return;
+    const E = document.createElement(n.tag);
+    if (n.cls) E.className = n.cls;
+    if (n.type || n.shows) E.dataset.type = n.type || n.shows;   // its own kind (else it takes the kind of the list before it)
+    if (n.start) E.dataset.start = n.start;
+    if (i === 0) mine.before(E); else mine.after(E);
+    for (const c of kids) E.appendChild(c);
+  });
+}
+// bullets ('ul'), dashes ('dash', typed "- ") or to-dos ('chk')
+const ulKind = (cls, type) => /\bchecklist\b/.test(cls || '') ? 'chk' : type === 'dash' ? 'dash' : 'ul';
+function setUlKind(L, kind) {
+  L.classList.toggle('checklist', kind === 'chk');
+  if (!L.className) L.removeAttribute('class');
+  if (kind === 'dash') L.dataset.type = 'dash'; else delete L.dataset.type;
+  delete L.dataset.start;
+  for (const x of L.children) if (x.nodeName === 'LI') { if (kind !== 'chk') delete x.dataset.checked; else if (!x.dataset.checked) x.dataset.checked = 'false'; }
+}
+// the selected normal line(s) made a list of that kind - not joined to a list of another kind next to them
+function makeUl(kind) {
+  const r = selRange(), nb = r ? neighbours(r.startContainer, r.endContainer) : [];
+  exec('insertUnorderedList');
+  const li = closestSel('li'), L = li && li.parentElement;
+  if (!L || L.nodeName !== 'UL') return null;
+  unjoin(nb, L, n => n.tag === 'UL' && ulKind(n.cls, n.type) === kind);
+  setUlKind(L, kind);
+  return li;
 }
 // <span style="background-color: rgba(0, 0, 0, 0); caret-color: transparent"> left by an edit command: nothing to keep
 function plainSpans(root) {
@@ -424,13 +514,15 @@ function listInner(kind) {
   }
   if (kind === 'chk') {
     if (isChk) { exec('insertUnorderedList'); return; }
-    if (list && list.nodeName === 'UL') { list.classList.add('checklist'); return; }
+    if (list && list.nodeName === 'UL') { setUlKind(list, 'chk'); return; }   // bullets -> to-dos (that whole list)
+    if (!li) { makeUl('chk'); return; }
     exec('insertUnorderedList');
     const l2 = closestSel('li');
-    if (l2 && l2.parentElement.nodeName === 'UL') l2.parentElement.classList.add('checklist');
+    if (l2 && l2.parentElement.nodeName === 'UL') setUlKind(l2.parentElement, 'chk');
     return;
   }
-  if (kind === 'ul' && isChk) { list.classList.remove('checklist'); if (!list.className) list.removeAttribute('class'); return; }
+  if (kind === 'ul' && isChk) { setUlKind(list, 'ul'); return; }
+  if (kind === 'ul' && !li) { makeUl('ul'); return; }
   exec(kind === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
 }
 function stamp() {
@@ -505,6 +597,44 @@ function startListAt(li, kind, num) {
   L.dataset.type = kind;
   L.dataset.start = num;
 }
+// ---- the right-click menu of a numbered line (as in word processors): start again from 1 here, carry on the numbers
+// of the list above, or how its list numbers (1. 가. 1) ...)
+const OL_LOOKS = [['number', '1.'], ['hangul', '가.'], ['num-paren', '1)'], ['ga-paren', '가)'], ['num-wrap', '(1)'],
+  ['ga-wrap', '(가)'], ['circle', '①'], ['ga-circle', '㉮'], ['alpha', 'a.'], ['upper', 'A.']];
+function listDepth(L) { let d = 0; for (let p = L; p && p !== editor; p = p.parentElement) if (isList(p)) d++; return d; }
+function shownNum(li) {                           // the number a line shows now (0: its number was taken off)
+  if (li.classList.contains('nob')) return 0;
+  let n = li.parentElement.start || 1;
+  for (let s = li.previousElementSibling; s; s = s.previousElementSibling) if (s.nodeName === 'LI' && !s.classList.contains('nob')) n++;
+  return n;
+}
+// the nearest numbered list above L numbering the same way at the same depth - the one to carry on
+function sameAbove(L) {
+  const k = olKind(L), d = listDepth(L);
+  let found = null;
+  for (const M of editor.querySelectorAll('ol')) {
+    if (M === L) break;
+    if (!M.contains(L) && !M.closest('td') && listDepth(M) === d && olKind(M) === k && lastNum(M) > 0) found = M;
+  }
+  return found;
+}
+function olMenu(li) {                             // the menu rows for a numbered line ([] for any other line)
+  const L = li && li.parentElement;
+  if (!L || L.nodeName !== 'OL' || li.closest('td') || li.classList.contains('nob')) return [];
+  const n = shownNum(li), kind = olKind(L), above = n === 1 ? sameAbove(L) : null;
+  const run = fn => () => {                       // one step (Ctrl+Z), the caret where it was in the line
+    const r = selRange(), k = r && li.contains(r.startContainer) && li.contains(r.endContainer)
+      ? [textOffset(li, r.startContainer, r.startOffset), textOffset(li, r.endContainer, r.endOffset)] : null;
+    edit(() => { fn(); if (k && li.isConnected) setSelOffsets(li, k[0], k[1]); });
+    updateToolbar();
+  };
+  return [
+    { label: '1부터 다시 시작', disabled: n === 1, action: run(() => startListAt(li, kind, 1)) },
+    { label: above ? `위 번호에 이어서 (${LIST_LOOK[kind](lastNum(above) + 1).trim()})` : '위 번호에 이어서', disabled: !above,
+      action: run(() => startListAt(li, kind, lastNum(above) + 1)) },
+    { title: '번호 모양', chips: OL_LOOKS.map(([k, t]) => ({ label: t, on: k === kind })), pick: j => run(() => { L.dataset.type = OL_LOOKS[j][0]; })() }
+  ];
+}
 // Typing a marker at the start of a line makes a numbered line only where that number belongs - otherwise what was
 // typed stays as text (a "3) 결론" with no list before it is just text):
 //  - the first of its kind ("1.", "1)", "(1)", "①", "가.", "가)", "(가)", "㉮", "a." ...) starts a list (again);
@@ -554,8 +684,26 @@ function mdShortcut() {
   if (!blk || /^(LI|TD|PRE)$/.test(blk.nodeName)) return false;
   const pre = document.createRange();
   pre.setStart(blk, 0); pre.setEnd(r.startContainer, r.startOffset);
-  const map = { '#': 'h1', '##': 'h2', '###': 'h3', '-': 'ul', '*': 'ul', '[]': 'chk', '[ ]': 'chk', '>': 'blockquote', '```': 'pre' };
-  const typed = pre.toString(), mk = parseMarker(typed);
+  const typed = pre.toString();
+  return markLine(blk, typed, parseMarker(typed), null);
+}
+// The number button (Ctrl+Shift+7) on a normal line that starts with a number written as text - "3. 가설", left as
+// text by Backspace right after typing it: that number becomes the line's own, the way typing it does. Under a list
+// it carries on ("3." under "2. 현황" and its sub-items, numbered on from it), else the list starts at it. (It made
+// "1. 3. 가설", and the only way back was deleting "3. " and typing it again.) The bullet button on "- 참고" /
+// "-- 참고" the same way: a dash / a bullet.
+function typedMarker(kind) {
+  const r = selRange(), blk = r && blockOf(r.startContainer);
+  if (!blk || !blk.contains(r.endContainer)) return false;
+  const m = /^(\S{1,5})(?:[ \xa0]+|$)/.exec(blk.textContent), mk = m && kind === 'ol' ? parseMarker(m[1]) : null;
+  if (!m || (kind === 'ol' ? !mk : !/^(-|--|\*|•)$/.test(m[1]))) return false;
+  return markLine(blk, m[1], mk, { cut: m[0].length, k: [textOffset(blk, r.startContainer, r.startOffset), textOffset(blk, r.endContainer, r.endOffset)] });
+}
+// a line starting with a marker - just typed (again: null), or already there and the number button pressed (again:
+// how many characters it takes with its spaces, and the caret to keep)
+function markLine(blk, typed, mk, again) {
+  // "- " a dash list ("-" in front of each line, as typed), "-- " (or "* ") a bullet list ("•")
+  const map = { '#': 'h1', '##': 'h2', '###': 'h3', '-': 'dash', '--': 'ul', '*': 'ul', '•': 'ul', '[]': 'chk', '[ ]': 'chk', '>': 'blockquote', '```': 'pre' };
   const numKind = mk ? mk.kind : null;
   const kind = numKind ? 'ol' : map[typed];
   if (!kind) return false;
@@ -570,14 +718,18 @@ function mdShortcut() {
     // the nearest list above with a list of that kind still open at its end - also one inside it ("바. " after a
     // "3." with 가.~마. under it), not only the outermost one (made by the button: 1. 2. 3.)
     for (let b = above; b && prev === undefined; b = b.previousElementSibling) if (isList(b)) prev = carryOn(b, mk);
-    if (!prev) return false;                       // not where that number belongs: it stays as typed
+    if (!prev && !again) return false;             // not where that number belongs: it stays as typed (the button: a list from it)
     // a list inside a list above: the line stands at its depth, where 마. stands - right under that list it joins
     // it as its next line, after other lines it starts a list of its own there
-    if (prev.parentElement !== editor && top === blk) { if (above.contains(prev)) into = prev; else deep = prev; }
+    if (prev && prev.parentElement !== editor && top === blk) { if (above.contains(prev)) into = prev; else deep = prev; }
   }
-  exec('insertText', ' '); histCommit();          // Ctrl+Z brings back what you typed ("# "), not an empty line
+  if (!again) { exec('insertText', ' '); histCommit(); }   // Ctrl+Z brings back what you typed ("# "), not an empty line
   edit(() => {
-    const r2 = selRange(), pre2 = document.createRange(); pre2.setStart(blk, 0); pre2.setEnd(r2.startContainer, r2.startOffset);
+    // the marker and its space go - and a space that was there already (Space typed after the "3." of "3. 가설")
+    const r2 = selRange(), pre2 = document.createRange(), t = blk.textContent;
+    let e = again ? again.cut : textOffset(blk, r2.startContainer, r2.startOffset);
+    while (e < t.length && (t[e] === ' ' || t[e] === '\xa0')) e++;
+    pre2.setStart(blk, 0); pre2.setEnd(...textPos(blk, e));
     const s = getSelection(); s.removeAllRanges(); s.addRange(pre2);
     exec('delete');
     if (into || deep) {
@@ -595,6 +747,7 @@ function mdShortcut() {
           const w = document.createElement(L.nodeName);
           if (L.classList.contains('checklist')) w.className = 'checklist';
           if (L.nodeName === 'OL') { w.dataset.type = L === deep ? mk.kind : olKind(L); w.dataset.start = L === deep ? mk.n : lastNum(L) + 1; }
+          else if (L.dataset.type) w.dataset.type = L.dataset.type;   // dashes stay dashes
           if (at) at.appendChild(w); else wrap = w;
           at = w;
         }
@@ -602,35 +755,58 @@ function mdShortcut() {
         autoList = { li, text: typed + ' ', wrap };
       }
       placeCaret(li, false);
-    } else if (kind === 'ul' || kind === 'ol') {
-      exec(kind === 'ul' ? 'insertUnorderedList' : 'insertOrderedList'); liftList();
+    } else if (kind === 'ol') {
+      const nb = neighbours(blk, blk);
+      exec('insertOrderedList'); liftList();
       const li = closestSel('li');
-      if (numKind && li && li.parentElement.nodeName === 'OL') startListAt(li, numKind, mk.n);   // the pass gives the numbers
+      if (li && li.parentElement.nodeName === 'OL') {
+        startListAt(li, numKind, mk.n);                // the pass gives the numbers
+        unjoin(nb, li.parentElement, n => n.tag === 'OL' && n.shows === numKind);   // a list of another kind below stays as it was
+      }
+      if (li) autoList = { li, text: typed + ' ' };
+    } else if (kind === 'ul' || kind === 'dash' || kind === 'chk') {
+      const li = makeUl(kind);
+      liftList();
       if (li) autoList = { li, text: typed + ' ' };
     }
-    else if (kind === 'chk') { exec('insertUnorderedList'); const li = closestSel('li'); if (li) { li.parentElement.classList.add('checklist'); autoList = { li, text: typed + ' ' }; } liftList(); }
     else exec('formatBlock', kind);
+    if (again) { const li = closestSel('li'); if (li) setSelOffsets(li, Math.max(0, again.k[0] - e), Math.max(0, again.k[1] - e)); }   // the caret where it was in the text
   });
   updateToolbar();
   if (autoList && !st.tipAutoList) { st.tipAutoList = 1; saveStateSoon(); toast('목록으로 바꿨어요 · 바로 Backspace를 누르면 입력한 글자 그대로'); }
   return true;
 }
-// Backspace right after a typed marker made a list line (nothing typed in it yet): the line goes back to plain text
-// with what was typed ("1) ", "- ", "[] "), for writing it as it is
+// Backspace right after a typed marker made a list line (the caret still at its start): the line goes back to plain
+// text with what was typed ("1) ", "- ", "[] ") in front of the line's own text, for writing it as it is. It stays
+// where it was: a line joined to the end of the list above went to the top of that list, the caret with it.
 function undoAutoList() {
   const a = autoList;
   autoList = null;
-  if (!a || !a.li.isConnected || liAtLineStart() !== a.li || a.li.textContent.trim() || a.li.querySelector('img')) return false;
+  if (!a || !a.li.isConnected || liAtLineStart() !== a.li) return false;
   edit(() => {
-    const L = a.li.parentElement, d = document.createElement('div');
-    d.textContent = a.text;
+    const L = a.li.parentElement, d = document.createElement('div'), t = document.createTextNode(a.text);
+    d.appendChild(t);
+    if (a.li.textContent || a.li.querySelector('img')) while (a.li.firstChild) d.appendChild(a.li.firstChild);   // "- " typed in front of "회의"
     if (a.wrap) a.wrap.replaceWith(d);              // a list of its own at a list's depth: the line again
     else if (a.after) { a.li.remove(); a.after.after(d); }   // it had joined a list inside the one above: back under it
-    else if (L.children.length === 1) L.replaceWith(d); else { a.li.remove(); L.before(d); }
-    const r = document.createRange(); r.selectNodeContents(d); r.collapse(false);
+    else {
+      const rest = [];                              // lines of that list after it: a list of their own below it
+      for (let n = a.li.nextSibling; n; n = n.nextSibling) rest.push(n);
+      if (rest.length) { const tail = L.cloneNode(false); tail.removeAttribute('start'); rest.forEach(n => tail.appendChild(n)); L.after(tail); }
+      L.after(d);
+      a.li.remove();
+      if (!L.querySelector('li')) L.remove();
+    }
+    const r = document.createRange(); r.setStart(t, t.length); r.collapse(true);   // the caret right after what was typed
     const g = getSelection(); g.removeAllRanges(); g.addRange(r);
   });
   updateToolbar();
+  // once: how to make it a list line again later (see typedMarker)
+  const num = !!parseMarker(a.text.trim()), dash = /^(-|--|\*)$/.test(a.text.trim());
+  if ((num || dash) && !st.tipMarkAgain) {
+    st.tipMarkAgain = 1; saveStateSoon();
+    toast('글자로 되돌렸어요 · 나중에 다시 목록으로: 그 줄에서 ' + (num ? kl('ol') || '번호 목록 버튼' : kl('ul') || '글머리 목록 버튼'));
+  }
   return true;
 }
 // Code blocks and quotes stay ONE box while you type (Enter = a new line inside it); Enter on an empty last line

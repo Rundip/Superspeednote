@@ -63,8 +63,13 @@
 
 메모, 메모장, 빠른 메모, 단축키, 클립보드, 붙여넣기, 노트
 
-## 이번 버전의 새로운 기능 (1.8.4)
+## 이번 버전의 새로운 기능 (1.8.5)
 
+- 번호 목록 버튼: 사이에 빈 줄·글이 있어도 위 번호에 이어서 (제목이 사이에 있으면 1부터)
+- 번호 줄 오른쪽 클릭: 1부터 다시 시작 · 위 번호에 이어서 · 번호 모양 고르기
+- `- `를 치면 `-` 목록, `--`를 치면 `•` 목록
+- 여러 줄을 선택하고 Tab / Shift+Tab: 목록 줄을 한꺼번에 한 단계씩
+- 바로 옆 목록과 모양이 섞이거나, 되돌린 줄이 목록 위로 올라가던 문제 해결
 - 목록에서 Tab: 그 줄만 한 단계 들어가고 아래 하위 줄들은 제자리에 남아 번호가 이어짐 (워드처럼)
 - 빠른 메모를 쓰다가 찾아 붙여넣기: 따로 검색 창이 열리고 Enter로 찾은 줄이 메모에 들어감
 - 찾아 붙여넣기 뒤 앱 창이 남색 화면으로 멈추던 문제 해결
@@ -98,7 +103,7 @@ Super Speed Note is a Win32 desktop app (WinForms + WebView2) packaged with the 
 
 ## 심사 담당자 메모 (Notes for certification, 영어)
 
-Update 1.8.4: no new capabilities or permissions. Changes since 1.6.6: numbered lists renumber as lines are added or removed and Tab indents only the line itself, find & paste opens its own window from a quick memo, table cells can be aligned and show thousands separators (also for amounts in ordinary text), lines pasted into a table go one per row, up to 1000 notes, the quick memo and the find & paste window open faster and without flicker, and keys typed right after a hotkey are kept. Since 1.6.6 the app also copies its notes to Documents\Super Speed Note 백업 so they survive an uninstall/reinstall. This is a plain local folder (the user can change it or turn it off in Settings); nothing is sent over the network. Earlier changes (product ID 9N4JKW5GFTHS): the unvirtualizedResources restricted capability and the desktop6 FileSystemWriteVirtualization / RegistryWriteVirtualization properties have been removed. All app data now lives in the package's own data folders (LocalState / LocalCache) under standard MSIX virtualization, so the only restricted capability left is runFullTrust (a Win32 desktop app). Minimum supported version: Windows 10, version 2004 (build 19041). The support contact is now an e-mail address (no GitHub links).
+Update 1.8.5: no new capabilities or permissions. Changes since 1.6.6: numbered lists renumber as lines are added or removed, carry on or restart from the right-click menu, and Tab indents only the line itself (several selected lines at once), find & paste opens its own window from a quick memo, table cells can be aligned and show thousands separators (also for amounts in ordinary text), lines pasted into a table go one per row, up to 1000 notes, the quick memo and the find & paste window open faster and without flicker, and keys typed right after a hotkey are kept. Since 1.6.6 the app also copies its notes to Documents\Super Speed Note 백업 so they survive an uninstall/reinstall. This is a plain local folder (the user can change it or turn it off in Settings); nothing is sent over the network. Earlier changes (product ID 9N4JKW5GFTHS): the unvirtualizedResources restricted capability and the desktop6 FileSystemWriteVirtualization / RegistryWriteVirtualization properties have been removed. All app data now lives in the package's own data folders (LocalState / LocalCache) under standard MSIX virtualization, so the only restricted capability left is runFullTrust (a Win32 desktop app). Minimum supported version: Windows 10, version 2004 (build 19041). The support contact is now an e-mail address (no GitHub links).
 
 No account or sign-in is needed. Try: press Ctrl+Alt+F in any app (e.g. Notepad) to open the search window, type a word from a note and press Enter to paste that line back. Ctrl+Alt+M opens a quick memo in the screen corner; press it again to close. The app has no network communication.
 

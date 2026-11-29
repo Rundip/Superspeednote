@@ -54,7 +54,7 @@ function toPlain(root) {
         line += '  '.repeat(Math.max(0, depth - 1));
         if (!c.classList.contains('nob'))
           line += p && p.classList.contains('checklist') ? (c.dataset.checked === 'true' ? '[x] ' : '[ ] ')
-            : p && p.nodeName === 'OL' ? olLabel(c) : '• ';
+            : p && p.nodeName === 'OL' ? olLabel(c) : p && p.dataset.type === 'dash' ? '- ' : '• ';
       }
       walk(c);
       if (block && line) flush();

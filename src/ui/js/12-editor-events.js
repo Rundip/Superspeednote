@@ -137,8 +137,11 @@ editor.addEventListener('keydown', e => {
   if (td && (e.key === 'Enter' || e.key === 'Tab') && onTableKey(e, td)) return;
   if (e.key === 'Tab') {
     e.preventDefault();
-    if (closestSel('li')) listIndent(e.shiftKey);
-    else if (!e.shiftKey) edit(() => exec('insertText', '\t'));
+    // several lines selected: their list lines move, also when it starts on a normal line (it made all of it one tab
+    // character); with no list line in it nothing happens to them
+    const r = selRange(), many = r && !r.collapsed && blockOf(r.startContainer) !== blockOf(r.endContainer);
+    if (closestSel('li') || (many && selLis(r).length)) listIndent(e.shiftKey);
+    else if (!e.shiftKey && !many) edit(() => exec('insertText', '\t'));
     return;
   }
   if (e.key === ' ' || e.key === 'Enter') linkifyBefore();   // a typed address becomes a link (the key still goes in)
