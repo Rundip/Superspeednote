@@ -193,12 +193,20 @@ function liftItem(li) {
   placeCaret(moved, false);
   return moved;
 }
-// one level in: the line joins the sub-list right above it (or starts one), its own sub-items go along one level
-// deeper. Done here rather than by the browser's indent, which wraps a line it doesn't take for a list item (a list
-// split by earlier edits) in a quote box.
+// two lists that show their lines the same way (bullets, to-dos, or the same numbering) at the same depth
+function sameKind(A, B) {
+  return A.nodeName === B.nodeName && A.classList.contains('checklist') === B.classList.contains('checklist') && (A.nodeName !== 'OL' || olKind(A) === olKind(B));
+}
+// one level in: the line joins the sub-list right above it (or starts one). Its own sub-items stay where they are -
+// on the level it moves to - as the lines after it in that list, numbered on with it, the way word processors do it
+// ("2." added under "1." above 가. 나. and moved in: 가. 나. 다., not 가. with 1) 2) under it). Done here rather
+// than by the browser's indent, which wraps a line it doesn't take for a list item (a list split by earlier edits)
+// in a quote box.
 function sinkItem(li) {
+  // its sub-items: the list right after it (Chrome's shape) or inside it (pasted shape) - taken out after it
+  let kids = isList(li.nextElementSibling) ? li.nextElementSibling : null;
+  if (!kids && isList(li.lastElementChild)) { kids = li.lastElementChild; li.after(kids); }
   const L = li.parentElement, prev = li.previousElementSibling;
-  const kids = li.nextElementSibling && isList(li.nextElementSibling) ? li.nextElementSibling : null;
   let T = null;
   if (prev && isList(prev)) T = prev;                                            // Chrome's shape: a list after its item
   else if (prev && prev.nodeName === 'LI' && isList(prev.lastElementChild)) T = prev.lastElementChild;   // pasted shape
@@ -219,16 +227,22 @@ function sinkItem(li) {
     }
     delete L.dataset.start;                         // what stays behind carries on its numbers
   }
-  if (!T) {
+  if (T) {
+    T.appendChild(li);
+    if (kids) {                                   // lines above and below it at that level: one list, numbered through
+      if (sameKind(T, kids)) { while (kids.firstChild) T.appendChild(kids.firstChild); kids.remove(); }
+      else if (T.nextElementSibling !== kids) T.after(kids);   // another kind: its own list right after
+    }
+  } else if (kids) { kids.prepend(li); T = kids; }  // nothing above at that level: the first line of its sub-items' list, in their kind
+  else {
     T = document.createElement(L.nodeName === 'OL' ? 'OL' : 'UL');
     if (L.classList.contains('checklist')) T.className = 'checklist';
     li.before(T);
+    T.appendChild(li);
   }
-  T.appendChild(li);
-  if (kids) li.after(kids);
   if (up && !L.children.length) L.remove();
   const nx = T.nextElementSibling;                // the rest of a sub-list that was split off: one list again
-  if (nx && nx !== kids && isList(nx) && nx.nodeName === T.nodeName) { while (nx.firstChild) T.appendChild(nx.firstChild); nx.remove(); }
+  if (nx && isList(nx) && sameKind(T, nx)) { while (nx.firstChild) T.appendChild(nx.firstChild); nx.remove(); }
   if (T.classList.contains('checklist')) { if (!li.dataset.checked) li.dataset.checked = 'false'; } else delete li.dataset.checked;
 }
 // Tab / Shift+Tab on a list line: indent / outdent the line, keeping checklists checklists
