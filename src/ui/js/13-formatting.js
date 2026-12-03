@@ -414,7 +414,21 @@ function toggleList(kind) {
   ensureEditorFocus();
   // selected cells (not being edited): each whole cell, they stay selected. Chrome copies the selected cell's look
   // (no caret, clear background) onto the text it takes out of a list: that wrapper goes
-  if (onCells(c => { editor.classList.remove('cellnav'); listInner(kind); plainSpans(c); })) return;
+  const oneCell = navLive() && nav.ar === nav.fr && nav.ac === nav.fc;
+  if (onCells(c => { editor.classList.remove('cellnav'); listInner(kind); plainSpans(c); })) {
+    // One cell: you are about to write in it. It opens for editing with the caret at the end of its last line, so the
+    // next key goes on in the bullet - a key on a selected cell starts it over, which took the new bullet (and the
+    // cell's text) away again. Several cells stay selected: the list went on each of them.
+    const td = oneCell && cellAt(nav.t, nav.fr, nav.fc), li = td && [...td.querySelectorAll('li')].pop();
+    if (li) {
+      startEdit('f2', td, true);
+      const [n, o] = endPoint(li), r = document.createRange();
+      r.setStart(n, o); r.collapse(true);
+      getSelection().removeAllRanges(); getSelection().addRange(r);
+      updateToolbar();
+    }
+    return;
+  }
   if (needsRoot()) ensureRoot();
   if ((kind === 'ol' || kind === 'ul') && typedMarker(kind)) return;   // "3. 가설" / "- 참고" written as text: listed by that mark
   const keep = caretKeep();                       // making a list keeps the caret where you were typing
