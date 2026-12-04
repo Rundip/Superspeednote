@@ -103,6 +103,10 @@ editor.addEventListener('keydown', e => {
   if (e.isComposing || e.keyCode === 229) { autoArrow = null; return; }
   if (e.key === 'Backspace' && !e.shiftKey && !e.ctrlKey && arrowBack()) { e.preventDefault(); return; }
   if (e.key !== 'Shift') autoArrow = null;
+  // Enter with the caret in the note itself, between blocks (Ctrl+Home on a note that starts with a table): an empty
+  // line there, the caret in it. Chrome made a line of a bare line break instead, and a list made on that line took
+  // the table below into it.
+  if (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey) { const r = selRange(); if (r && r.collapsed && r.startContainer === editor) { e.preventDefault(); edit(lineAtCaret); return; } }
   const mod = e.ctrlKey || e.metaKey, code = e.code;
   const act = actionFor(e, 'ed');                   // editing shortcuts from Settings > 단축키
   if (act) { e.preventDefault(); e.stopPropagation(); act.run(); return; }

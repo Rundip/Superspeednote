@@ -86,6 +86,34 @@ function ensureEditorFocus() {
 function topLevel(n) { while (n && n.parentNode !== editor) n = n.parentNode; return n; }
 // keep every top-level line inside a block element (Chrome types bare text into an empty editor)
 const loose = c => !!c && (c.nodeType === 3 || (c.nodeType === 1 && !BLOCK_TAGS.test(c.nodeName)));
+// The caret right in the note, between its blocks - Ctrl+Home on a note that starts with a table, beside a divider:
+// a line is made there first, for a list or a heading to go on. Chrome put the table itself into the list item (or
+// the heading) instead. A line right there takes the caret.
+function lineAtCaret() {
+  const r = selRange();
+  // a line holding only a bare line break ("\n" - what Chrome's Enter made there): an empty line proper
+  const blk = r && r.collapsed && r.startContainer !== editor && topLevel(r.startContainer);
+  if (blk && blk.nodeName === 'DIV' && blk.childNodes.length === 1 && blk.firstChild.nodeType === 3 && /^\n+$/.test(blk.firstChild.nodeValue)) { blk.innerHTML = '<br>'; placeCaret(blk, false); return; }
+  if (!r || !r.collapsed || r.startContainer !== editor) return;
+  const at = editor.childNodes[r.startOffset] || null;
+  if (at && at.nodeType === 1 && /^(DIV|P|H1|H2|H3|BLOCKQUOTE|PRE)$/.test(at.nodeName)) { placeCaret(at, false); return; }   // (at its start)
+  const d = document.createElement('div');
+  d.innerHTML = '<br>';
+  editor.insertBefore(d, at);
+  placeCaret(d, false);
+}
+// A list's last line taken out of it (its key on the empty line after it): Chrome leaves a bare <br> in the note
+// for that line, outside any line - it gets its line box, the caret in it
+function lineForBr() {
+  const r = selRange();
+  for (const n of [...editor.childNodes]) {
+    if (n.nodeName !== 'BR') continue;
+    const at = r && r.startContainer === editor && editor.childNodes[r.startOffset] === n;
+    const d = document.createElement('div');
+    n.replaceWith(d); d.appendChild(n);
+    if (at) placeCaret(d, false);
+  }
+}
 function needsRoot() {
   if (!editor.firstChild) return true;
   const r0 = selRange();

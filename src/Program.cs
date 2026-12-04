@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.7";
+        public const string Version = "1.8.8";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -3472,6 +3472,7 @@ namespace SuperSpeedNote
         readonly AutoResetEvent signal = new AutoResetEvent(false);
         static readonly Encoding Utf8 = new UTF8Encoding(false);
         bool busy;
+        readonly Dictionary<string, int> tries = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);   // (saver thread only)
         public Action<string> OnError;
         public NoteMirror Mirror;
         sealed class MirrorOp { public string Name, Content; public bool Remove; }
@@ -3555,6 +3556,7 @@ namespace SuperSpeedNote
                         trashTo.Clear();
                         trashInfo.Clear();
                     }
+                    int again = 0;
                     foreach (var kv in work)
                     {
                         try
@@ -3562,14 +3564,36 @@ namespace SuperSpeedNote
                             if (kv.Value == TrashMark) MoveToTrash(kv.Key, moves[kv.Key], infos.ContainsKey(kv.Key) ? infos[kv.Key] : "");
                             else if (kv.Value == PurgeMark) { if (File.Exists(kv.Key)) File.Delete(kv.Key); }
                             else WriteAtomic(kv.Key, kv.Value);
+                            tries.Remove(kv.Key);
                         }
                         catch (Exception ex)
                         {
+                            // Held for a moment by another program (a virus scan, OneDrive): tried again a few times, a
+                            // little later each time - the page took it as saved, so a write given up on was lost
+                            // unless the note was changed again. A newer version of the same file waiting goes instead.
+                            int n;
+                            tries.TryGetValue(kv.Key, out n);
+                            if ((ex is IOException || ex is UnauthorizedAccessException) && n < 5)
+                            {
+                                tries[kv.Key] = n + 1;
+                                again = Math.Max(again, n + 1);
+                                lock (gate)
+                                {
+                                    if (!pending.ContainsKey(kv.Key))
+                                    {
+                                        pending[kv.Key] = kv.Value;
+                                        if (kv.Value == TrashMark) { trashTo[kv.Key] = moves[kv.Key]; trashInfo[kv.Key] = infos.ContainsKey(kv.Key) ? infos[kv.Key] : ""; }
+                                    }
+                                }
+                                continue;
+                            }
+                            tries.Remove(kv.Key);
                             Program.Log(ex);
                             Action<string> cb = OnError;
                             if (cb != null) cb(ex.Message);
                         }
                     }
+                    if (again > 0) Thread.Sleep(200 * again);   // 0.2 s, 0.4 s ... 1 s: 3 s in all
                     lock (gate) { if (pending.Count == 0) { busy = false; Monitor.PulseAll(gate); } }   // the notes are safe: Flush may go on
                     if (Mirror == null) continue;
                     // the copies are best effort: nothing in them may stop the notes being saved

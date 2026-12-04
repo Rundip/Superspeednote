@@ -70,6 +70,7 @@ function clearFmt() {
 function setBlock(tag) {
   ensureEditorFocus();
   edit(() => {
+    lineAtCaret();
     const curTag = (document.queryCommandValue('formatBlock') || '').toLowerCase();
     exec('formatBlock', curTag === tag && tag !== 'div' ? 'div' : tag);
   });
@@ -438,7 +439,9 @@ function toggleList(kind) {
   const plain = kind === 'ol' && !td && !closestSel('li');   // a normal line made a numbered one
   let carried = false;
   edit(() => {
+    lineAtCaret();
     listInner(kind);
+    lineForBr();
     const li = closestSel('li');
     if (li) { liftList(); if (keep) setSelOffsets(li, keep[0], keep[1]); }
     if (keepTd && td.isConnected) setSelOffsets(td, keepTd[0], keepTd[1]);
@@ -537,8 +540,10 @@ function listInner(kind) {
   }
   if (kind === 'ul' && isChk) { setUlKind(list, 'ul'); return; }
   // the bullet key on a dash list ("- " typed): bullets "•" for that list, as with to-dos - it took the dashes off,
-  // so the line pressed showed neither (a second press takes the list off)
-  if (kind === 'ul' && list && list.nodeName === 'UL' && list.dataset.type === 'dash') { setUlKind(list, 'ul'); return; }
+  // so the line pressed showed neither (a second press takes the list off). On the empty line Enter just made at its
+  // end it ends the list, as on any list.
+  const endLine = li && !li.textContent.trim() && !li.querySelector('img,table') && li.previousElementSibling && !li.nextElementSibling;
+  if (kind === 'ul' && list && list.nodeName === 'UL' && list.dataset.type === 'dash' && !endLine) { setUlKind(list, 'ul'); return; }
   if (kind === 'ul' && !li) { makeUl('ul'); return; }
   exec(kind === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
 }
@@ -698,7 +703,7 @@ function mdShortcut() {
     });
     return true;
   }
-  if (!blk || /^(LI|TD|PRE)$/.test(blk.nodeName)) return false;
+  if (!blk || blk === editor || /^(LI|TD|PRE)$/.test(blk.nodeName)) return false;   // (not in any line: the note's text is no line's)
   const pre = document.createRange();
   pre.setStart(blk, 0); pre.setEnd(r.startContainer, r.startOffset);
   const typed = pre.toString();
@@ -711,7 +716,7 @@ function mdShortcut() {
 // "-- 참고" the same way: a dash / a bullet.
 function typedMarker(kind) {
   const r = selRange(), blk = r && blockOf(r.startContainer);
-  if (!blk || !blk.contains(r.endContainer)) return false;
+  if (!blk || blk === editor || !blk.contains(r.endContainer)) return false;
   const m = /^(\S{1,5})(?:[ \xa0]+|$)/.exec(blk.textContent), mk = m && kind === 'ol' ? parseMarker(m[1]) : null;
   if (!m || (kind === 'ol' ? !mk : !/^(-|--|\*|•)$/.test(m[1]))) return false;
   return markLine(blk, m[1], mk, { cut: m[0].length, k: [textOffset(blk, r.startContainer, r.startOffset), textOffset(blk, r.endContainer, r.endOffset)] });
