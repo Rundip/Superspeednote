@@ -536,6 +536,9 @@ function listInner(kind) {
     return;
   }
   if (kind === 'ul' && isChk) { setUlKind(list, 'ul'); return; }
+  // the bullet key on a dash list ("- " typed): bullets "•" for that list, as with to-dos - it took the dashes off,
+  // so the line pressed showed neither (a second press takes the list off)
+  if (kind === 'ul' && list && list.nodeName === 'UL' && list.dataset.type === 'dash') { setUlKind(list, 'ul'); return; }
   if (kind === 'ul' && !li) { makeUl('ul'); return; }
   exec(kind === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
 }
