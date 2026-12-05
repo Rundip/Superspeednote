@@ -63,8 +63,10 @@
 
 메모, 메모장, 빠른 메모, 단축키, 클립보드, 붙여넣기, 노트
 
-## 이번 버전의 새로운 기능 (1.8.5)
+## 이번 버전의 새로운 기능 (1.8.9)
 
+- 메모를 지운 뒤 뜨는 알림: 2초만 반투명하게 떠서 메모를 덜 가림 (사라진 뒤에도 Ctrl+Z로 되돌리기)
+- 표 칸·목록 입력 오류 수정, 다른 프로그램이 파일을 잠깐 잡고 있어도 저장을 다시 시도
 - 번호 목록 버튼: 사이에 빈 줄·글이 있어도 위 번호에 이어서 (제목이 사이에 있으면 1부터)
 - 번호 줄 오른쪽 클릭: 1부터 다시 시작 · 위 번호에 이어서 · 번호 모양 고르기
 - `- `를 치면 `-` 목록, `--`를 치면 `•` 목록
@@ -82,10 +84,10 @@
 - 천 단위 쉼표: 금액 칸을 1,460,000처럼 (Ctrl+Shift+1) · 자동으로 오른쪽 정렬, 나중에 쓰는 숫자와 새 행에도 그대로, 쉼표 없이 검색해도 찾음
 - 표에서 Esc: 한 번은 칸 선택만 풀고, 한 번 더 누르면 표 아래 줄로
 - 창이 좁아 표가 옆으로 잘려도 칸 선택 표시가 표 밖으로 나가지 않음
-- 표에 여러 줄 붙여넣기: 메모장·웹 페이지·메신저·Word에서 복사한 줄이 한 줄씩 행으로 들어가고, 표는 필요한 만큼 늘어남 (알림의 "한 칸에" 또는 Ctrl+Shift+V로 한 칸에 넣기)
+- 표에 여러 줄 붙여넣기: 복사한 줄이 한 줄씩 행으로 들어가고 표는 필요한 만큼 늘어남 (Ctrl+Shift+V는 한 칸에)
 - 엑셀처럼 채우기: 한 행을 여러 칸에 붙여넣으면 고른 칸만큼 반복, 덮어쓴 칸 수를 알림, Ctrl+Z 한 번으로 되돌리기
 - 메모를 1000개까지 (이전 500개)
-- 빠른 메모가 더 빨리, 깨끗하게 열림: 직전에 쓴 메모가 잠깐 비치지 않고, 단축키 직후 바로 친 글자도 빠지지 않음 (앱이 꺼져 단축키만 대기 중일 때도)
+- 빠른 메모가 더 빨리, 깨끗하게 열림: 직전에 쓴 메모가 잠깐 비치지 않고, 단축키 직후 바로 친 글자도 빠지지 않음
 - 찾아 붙여넣기: 창이 열릴 때나 글자를 칠 때 흔들리거나 깜빡이지 않고, 단축키 직후 친 글자도 검색창에 그대로 들어감
 - 빠른 메모를 닫으면 앱은 열려 있던 그대로이고, 메모를 쓰고 돌아오면 그 메모 카드가 화면에 보임
 - 목록 보기: 메모를 지워도 목록이 제자리에 있고, 방향키로 목록을 넘기던 중이면 빠른 메모·검색창을 닫거나 앱을 다시 불러와도 키보드가 목록에 남음
@@ -103,7 +105,7 @@ Super Speed Note is a Win32 desktop app (WinForms + WebView2) packaged with the 
 
 ## 심사 담당자 메모 (Notes for certification, 영어)
 
-Update 1.8.5: no new capabilities or permissions. Changes since 1.6.6: numbered lists renumber as lines are added or removed, carry on or restart from the right-click menu, and Tab indents only the line itself (several selected lines at once), find & paste opens its own window from a quick memo, table cells can be aligned and show thousands separators (also for amounts in ordinary text), lines pasted into a table go one per row, up to 1000 notes, the quick memo and the find & paste window open faster and without flicker, and keys typed right after a hotkey are kept. Since 1.6.6 the app also copies its notes to Documents\Super Speed Note 백업 so they survive an uninstall/reinstall. This is a plain local folder (the user can change it or turn it off in Settings); nothing is sent over the network. Earlier changes (product ID 9N4JKW5GFTHS): the unvirtualizedResources restricted capability and the desktop6 FileSystemWriteVirtualization / RegistryWriteVirtualization properties have been removed. All app data now lives in the package's own data folders (LocalState / LocalCache) under standard MSIX virtualization, so the only restricted capability left is runFullTrust (a Win32 desktop app). Minimum supported version: Windows 10, version 2004 (build 19041). The support contact is now an e-mail address (no GitHub links).
+Update 1.8.9: no new capabilities or permissions. Changes since 1.6.6: numbered lists renumber as lines are added or removed, carry on or restart from the right-click menu, and Tab indents only the line itself (several selected lines at once), find & paste opens its own window from a quick memo, table cells can be aligned and show thousands separators (also for amounts in ordinary text), lines pasted into a table go one per row, up to 1000 notes, the quick memo and the find & paste window open faster and without flicker, and keys typed right after a hotkey are kept. Since 1.6.6 the app also copies its notes to Documents\Super Speed Note 백업 so they survive an uninstall/reinstall. This is a plain local folder (the user can change it or turn it off in Settings); nothing is sent over the network. Earlier changes (product ID 9N4JKW5GFTHS): the unvirtualizedResources restricted capability and the desktop6 FileSystemWriteVirtualization / RegistryWriteVirtualization properties have been removed. All app data now lives in the package's own data folders (LocalState / LocalCache) under standard MSIX virtualization, so the only restricted capability left is runFullTrust (a Win32 desktop app). Minimum supported version: Windows 10, version 2004 (build 19041). The support contact is now an e-mail address (no GitHub links).
 
 No account or sign-in is needed. Try: press Ctrl+Alt+F in any app (e.g. Notepad) to open the search window, type a word from a note and press Enter to paste that line back. Ctrl+Alt+M opens a quick memo in the screen corner; press it again to close. The app has no network communication.
 

@@ -104,7 +104,7 @@ function deleteNotes(ids, o = {}) {
     if (wasOpen && noteById(wasOpen) && view === 'board' && !modalOpen()) openNote(wasOpen);
   };
   boardUndo = undoDel;
-  toast(label, '되돌리기 (Ctrl+Z)', undoDel);
+  toast(label, '되돌리기 (Ctrl+Z)', undoDel, 'i-trash', 2000);
 }
 let boardUndo = null;                             // the last delete, undoable with Ctrl+Z on the board until the next one
 function duplicate(id) {
