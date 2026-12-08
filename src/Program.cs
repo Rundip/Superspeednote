@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.9";
+        public const string Version = "1.8.10";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -2494,13 +2494,52 @@ namespace SuperSpeedNote
                     else File.WriteAllText(file, InlineImages(bodies[i]), new UTF8Encoding(false));
                     files.Add(file);
                 }
-                var data = new DataObject();
-                data.SetData(DataFormats.FileDrop, files.ToArray());
-                if (text.Length > 0) data.SetData(DataFormats.UnicodeText, text);
-                DoDragDrop(data, DragDropEffects.Copy | DragDropEffects.Move);
+                // The files as Explorer drags them (the shell's own data: file list, item list, names), so whatever
+                // takes a file from Explorer takes these - Teams took nothing from a plain file list with the note's
+                // text alongside, which Outlook did attach. Only if the shell can't: that plain list, as before.
+                IntPtr folder = IntPtr.Zero; var items = new List<IntPtr>();
+                try
+                {
+                    object shellData = ShellData(dir, files, out folder, items);
+                    if (shellData != null) DoDragDrop(shellData, DragDropEffects.Copy | DragDropEffects.Move);
+                    else
+                    {
+                        var data = new DataObject();
+                        data.SetData(DataFormats.FileDrop, files.ToArray());
+                        if (text.Length > 0) data.SetData(DataFormats.UnicodeText, text);
+                        DoDragDrop(data, DragDropEffects.Copy | DragDropEffects.Move);
+                    }
+                }
+                finally { foreach (IntPtr x in items) Native.ILFree(x); if (folder != IntPtr.Zero) Native.ILFree(folder); }
             }
             catch (Exception ex) { Program.Log(ex); }
             finally { Post("dragOutDone", ""); }
+        }
+
+        // the shell's data object for files in one folder (null when it can't make one); the item lists it is made from
+        // are freed by the caller once the drag is over
+        static object ShellData(string dir, List<string> files, out IntPtr folder, List<IntPtr> items)
+        {
+            folder = IntPtr.Zero;
+            try
+            {
+                uint attrs;
+                if (Native.SHParseDisplayName(dir, IntPtr.Zero, out folder, 0, out attrs) != 0 || folder == IntPtr.Zero) return null;
+                var children = new IntPtr[files.Count];
+                for (int i = 0; i < files.Count; i++)
+                {
+                    IntPtr full;
+                    if (Native.SHParseDisplayName(files[i], IntPtr.Zero, out full, 0, out attrs) != 0 || full == IntPtr.Zero) return null;
+                    items.Add(full);
+                    children[i] = Native.ILFindLastID(full);   // the file's own part, relative to the folder
+                }
+                Guid iid = new Guid("0000010e-0000-0000-C000-000000000046");   // IDataObject
+                IntPtr ppv;
+                if (Native.SHCreateDataObject(folder, (uint)children.Length, children, IntPtr.Zero, ref iid, out ppv) != 0 || ppv == IntPtr.Zero) return null;
+                try { return (System.Runtime.InteropServices.ComTypes.IDataObject)Marshal.GetObjectForIUnknown(ppv); }
+                finally { Marshal.Release(ppv); }
+            }
+            catch (Exception ex) { Program.Log(ex); return null; }
         }
 
         void Export(string name, string content)
@@ -3663,6 +3702,10 @@ namespace SuperSpeedNote
         [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
         [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHParseDisplayName(string name, IntPtr bindCtx, out IntPtr pidl, uint sfgaoIn, out uint sfgaoOut);
+        [DllImport("shell32.dll")] public static extern IntPtr ILFindLastID(IntPtr pidl);
+        [DllImport("shell32.dll")] public static extern void ILFree(IntPtr pidl);
+        [DllImport("shell32.dll")] public static extern int SHCreateDataObject(IntPtr pidlFolder, uint cidl, IntPtr[] apidl, IntPtr inner, ref Guid riid, out IntPtr ppv);
         [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int index);
         [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint key, byte alpha, uint flags);
         [DllImport("dwmapi.dll")] public static extern int DwmFlush();
