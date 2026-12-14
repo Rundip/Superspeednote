@@ -268,4 +268,65 @@ for (const b of $$('.tbar', ov)) {
   b.addEventListener('pointercancel', () => finishBar(false));
   b.addEventListener('lostpointercapture', () => finishBar(false));
 }
+// ---- column widths, as in Excel / Word: drag the border between two columns (or the table's right edge) sideways.
+// The column's cells get that width (the text wraps in it) - one undo step on letting go, Esc puts it back. A
+// double-click on the border fits the column to its text again. Only a mouse inside a table cell is checked.
+let colDrag = null;
+function colEdge(e) {                             // { t, j }: the border of column j under the pointer, or null
+  const td = e.target && e.target.closest && e.target.closest('td');
+  if (!td || !editor.contains(td) || editor.contentEditable !== 'true') return null;
+  const t = td.closest('table');
+  if (!t || !t.classList.contains('t')) return null;
+  const r = td.getBoundingClientRect(), x = e.clientX, j = td.cellIndex;
+  if (r.right - x <= 5 && x <= r.right + 1) return { t, j };
+  if (x - r.left <= 4 && x >= r.left - 1 && j > 0) return { t, j: j - 1 };
+  return null;
+}
+const colCells = (t, j) => Array.from(t.rows, tr => tr.cells[j]).filter(Boolean);
+function setColW(cells, w) { for (const c of cells) c.style.width = w + 'px'; }
+editor.addEventListener('mousemove', e => {
+  if (colDrag) return;
+  const hot = !e.buttons && !!colEdge(e);
+  if (editor.classList.contains('colrz') !== hot) editor.classList.toggle('colrz', hot);
+});
+editor.addEventListener('mouseleave', () => { if (!colDrag) editor.classList.remove('colrz'); });
+document.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  const hit = colEdge(e);                          // (also with no mouse move since the last press: a double-click)
+  if (!hit) return;
+  e.preventDefault(); e.stopPropagation();        // not a click in the cell: no caret, no cell selection
+  finishIme();
+  const cells = colCells(hit.t, hit.j);
+  if (!cells.length) return;
+  if (e.detail === 2) {                            // double-click: back to the width its text takes
+    if (cells.some(c => c.style.width)) edit(() => { for (const c of cells) { c.style.removeProperty('width'); if (!c.getAttribute('style')) c.removeAttribute('style'); } });
+    posOvSoon();
+    return;
+  }
+  // the border-box width the mouse moves; the cells' own width property may count their padding / border differently
+  const td = cells.find(c => c.cellIndex === hit.j) || cells[0], r = td.getBoundingClientRect();
+  const extra = Math.max(0, r.width - parseFloat(getComputedStyle(td).width) || 0);
+  colDrag = { t: hit.t, cells, styles: cells.map(c => c.getAttribute('style')), x: e.clientX, w0: r.width, extra, w: null, raf: 0 };
+  document.body.classList.add('colrz-drag');
+}, true);
+function endColDrag(commit) {
+  const d = colDrag;
+  if (!d) return;
+  colDrag = null;
+  cancelAnimationFrame(d.raf);
+  document.body.classList.remove('colrz-drag');
+  d.cells.forEach((c, i) => { if (d.styles[i] === null) c.removeAttribute('style'); else c.setAttribute('style', d.styles[i]); });   // as it was, then
+  if (commit && d.w !== null && d.t.isConnected && Math.abs(d.w + d.extra - d.w0) >= 1) edit(() => setColW(d.cells.filter(c => c.isConnected), d.w));
+  posOvSoon();
+}
+window.addEventListener('mousemove', e => {
+  const d = colDrag;
+  if (!d) return;
+  if (!(e.buttons & 1)) { endColDrag(true); return; }   // let go outside the window
+  d.w = Math.round(clamp(d.w0 + e.clientX - d.x, 36, 2000) - d.extra);
+  if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; if (colDrag === d) { setColW(d.cells, d.w); posOv(); } });
+});
+window.addEventListener('mouseup', () => { if (colDrag) endColDrag(true); });
+window.addEventListener('blur', () => endColDrag(false));
+document.addEventListener('keydown', e => { if (colDrag && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endColDrag(false); } }, true);
 

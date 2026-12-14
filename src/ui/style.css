@@ -366,6 +366,10 @@ body.sb-off #sidebar{display:none}
 /* wide pastes keep each column's natural width (the block scrolls sideways) instead of crushing every column */
 #editor table.t>tbody{display:table;width:max-content}
 #editor table.t td{max-width:min(22em,60vw);word-break:keep-all}
+/* a column width set by dragging its border: exactly that (the text wraps in it), not the 5.5em ~ 22em of auto */
+#editor table.t td[style*="width"]{min-width:0;max-width:none;overflow-wrap:anywhere}
+#editor.colrz,#editor.colrz *,body.colrz-drag,body.colrz-drag *{cursor:col-resize!important}
+body.colrz-drag #editor{user-select:none}
 #editor table.t{background:linear-gradient(90deg,var(--paper) 30%,transparent) left/28px 100% no-repeat local,linear-gradient(270deg,var(--paper) 30%,transparent) right/28px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(16,26,48,.16),transparent) left/12px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(16,26,48,.16),transparent) right/12px 100% no-repeat scroll}
 [data-theme=dark] #editor table.t{background:linear-gradient(90deg,var(--paper) 30%,transparent) left/28px 100% no-repeat local,linear-gradient(270deg,var(--paper) 30%,transparent) right/28px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.55),transparent) left/12px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.55),transparent) right/12px 100% no-repeat scroll}
 #editor table.t.hdr tr:first-child td{background:var(--th-bg);color:var(--th-ink);font-weight:700}

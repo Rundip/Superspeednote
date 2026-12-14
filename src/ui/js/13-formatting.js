@@ -440,10 +440,12 @@ function toggleList(kind) {
   let carried = false;
   edit(() => {
     lineAtCaret();
+    const r1 = plain && selRange(), nb = r1 ? neighbours(r1.startContainer, r1.endContainer) : null;
     listInner(kind);
     lineForBr();
     const li = closestSel('li');
     if (li) { liftList(); if (keep) setSelOffsets(li, keep[0], keep[1]); }
+    if (nb && li && li.parentElement.nodeName === 'OL') keepTop(nb, li.parentElement, n => n.tag === 'OL');
     if (keepTd && td.isConnected) setSelOffsets(td, keepTd[0], keepTd[1]);
     if (plain && li) carried = carryAbove(li.parentElement);
   });
@@ -490,6 +492,15 @@ function unjoin(nb, mine, same) {
     if (i === 0) mine.before(E); else mine.after(E);
     for (const c of kids) E.appendChild(c);
   });
+}
+// Chrome joins the lists above and below a line it makes a list line into one, keeping the lower list's element - and
+// with it that list's "carry on from 2." (given when the line was taken out of the middle). The joined list then
+// started at 2: "2. A 3. B 4. C" after taking "2. B" out and putting its number back. It goes on as the list above.
+function keepTop(nb, mine, same) {
+  const n = nb && nb[0];
+  if (!n || !mine || !same(n) || !n.kids.length || n.kids[0].parentElement !== mine) return;
+  if (n.start) mine.dataset.start = n.start; else delete mine.dataset.start;
+  if (n.type) mine.dataset.type = n.type; else delete mine.dataset.type;
 }
 // bullets ('ul'), dashes ('dash', typed "- ") or to-dos ('chk')
 const ulKind = (cls, type) => /\bchecklist\b/.test(cls || '') ? 'chk' : type === 'dash' ? 'dash' : 'ul';
@@ -782,6 +793,7 @@ function markLine(blk, typed, mk, again) {
       exec('insertOrderedList'); liftList();
       const li = closestSel('li');
       if (li && li.parentElement.nodeName === 'OL') {
+        keepTop(nb, li.parentElement, n => n.tag === 'OL' && n.shows === numKind);
         startListAt(li, numKind, mk.n);                // the pass gives the numbers
         unjoin(nb, li.parentElement, n => n.tag === 'OL' && n.shows === numKind);   // a list of another kind below stays as it was
       }

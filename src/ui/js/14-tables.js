@@ -20,8 +20,14 @@ function addRow(t, at) {
   // Excel - never like the header row
   const hdr = t.classList.contains('hdr'), ok = i => i >= 0 && i < t.rows.length && !(hdr && i === 0);
   const like = ok(at - 1) ? t.rows[at - 1] : ok(at) ? t.rows[at] : null;
+  // a column width set by dragging its border goes on the new cell too (the header row's counts here)
+  const widthOf = i => { for (const r of t.rows) { const c = r.cells[i]; if (c && c.style.width) return c.style.width; } return ''; };
   const tr = t.insertRow(at);
-  for (let i = 0; i < cols; i++) { const td = newCell(tr, -1), s = like && like.cells[i]; if (s) for (const c of lookOf(s)) td.classList.add(c); }
+  for (let i = 0; i < cols; i++) {
+    const td = newCell(tr, -1), s = like && like.cells[i], w = widthOf(i);
+    if (s) for (const c of lookOf(s)) td.classList.add(c);
+    if (w) td.style.width = w;
+  }
   return tr;
 }
 // ---- how a cell shows its value (kept on the cell as classes, Excel-style): al-c / al-r centred / right-aligned

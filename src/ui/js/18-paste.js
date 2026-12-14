@@ -405,7 +405,10 @@ function sanitize(html, o = {}) {
       if (o.own && tag === 'UL' && n.classList.contains('checklist')) el.className = 'checklist';
       if (o.own && tag === 'LI' && /^(true|false)$/.test(n.getAttribute('data-checked') || '')) el.setAttribute('data-checked', n.getAttribute('data-checked'));
       if (tag === 'TD') { if (n.colSpan > 1) el.colSpan = n.colSpan; if (n.rowSpan > 1) el.rowSpan = n.rowSpan; }   // spread out below
-      if (o.own && tag === 'TD') for (const c of lookOf(n)) el.classList.add(c);   // its alignment / number commas
+      if (o.own && tag === 'TD') {
+        for (const c of lookOf(n)) el.classList.add(c);   // its alignment / number commas
+        if (/^\d{1,4}(\.\d+)?px$/.test(n.style.width)) el.style.width = n.style.width;   // a column width set by dragging
+      }
       dst.appendChild(el);
       walk(n, el, pre || tag === 'PRE');
     }
