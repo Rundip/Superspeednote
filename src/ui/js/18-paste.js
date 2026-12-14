@@ -16,11 +16,16 @@ function doPaste(text, html, files, plain) {
   if (fr) html = fr[1];
   if (files.length && !text.trim()) { files.forEach(insertImageFile); return; }
   const g = plain ? null : (html && gridFromHtml(html)) || gridFromTSV(text);
+  // Writing in a cell (the caret in it, not the cell selected): what is pasted goes into that cell, its lines as line
+  // breaks there - also a column copied from Excel. A block of several columns still fills the cells.
+  const inCell = !navLive() && !domCellRect() && !!closestSel('td');
+  if (inCell && g && g.length > 1 && g.every(r => r.length === 1)) { text = g.map(r => r[0]).join('\n'); html = ''; pasteInCell(text, ''); return; }
   if (g && (g.length > 1 || g[0].length > 1)) { pasteGrid(g, text); return; }
   if (g) { text = g[0][0]; html = ''; }          // a single cell pastes as its text
-  // Lines into a table (a cell, or cells, selected or being written in): one row each, like Excel does with a
-  // column. They used to land all in one cell (or the whole lot in every selected cell). Ctrl+Shift+V keeps them in one.
-  if (!plain && !g && (navLive() || closestSel('td') || domCellRect())) {
+  if (inCell && !plain && pasteInCell(text, html)) return;
+  // Lines onto selected cells (the cell clicked, not being written in): one row each, like Excel does with a column.
+  // They used to land the whole lot in every selected cell. Ctrl+Shift+V keeps them in one.
+  if (!plain && !g && (navLive() || domCellRect())) {
     const L = linesForCells(text, html);
     // (lines with tabs that don't line up as a table: still split at the tabs)
     if (L.length > 1) { pasteGrid(L.map(v => v.includes('\t') ? v.split('\t') : [v]), text, true); return; }
@@ -60,6 +65,13 @@ function linesForCells(text, html) {
   let L = t.split('\n');
   if (html) L = L.filter(v => v.trim());
   return L.map(v => v.replace(/^[ \t\u00a0]*(?:[•◦▪‣☐☑] ?)?/, '').replace(/[ \t\u00a0]+$/, ''));
+}
+// several lines into the cell being written in, at the caret, as line breaks (false: one line - pasted as usual)
+function pasteInCell(text, html) {
+  const L = linesForCells(text, html);
+  if (L.length < 2 && !(L.length === 1 && L[0].includes('\n'))) return false;
+  edit(() => exec('insertHTML', L.join('\n').split('\n').map(esc).join('<br>')));
+  return true;
 }
 function gridFromHtml(html) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
