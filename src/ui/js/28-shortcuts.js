@@ -19,7 +19,7 @@ const ACTIONS = [
   { id: 'theme', g: '앱 전체', n: '라이트 / 다크 바꾸기', k: null, run: () => setTheme(st.theme === 'dark' ? 'light' : 'dark') },
   { id: 'trash', g: '앱 전체', n: '휴지통 (삭제한 메모 복원)', k: null, run: () => openTrash() },
   { id: 'sidebar', g: '앱 전체', n: '메모 목록 접기 / 펼치기', k: null, run: () => $('#hSide').click() },
-  { id: 'palette', g: '꺼내 쓰기', n: '한 줄 찾아 붙여넣기 (앱 안에서)', k: [6, 'KeyF'], run: () => openPalette(quickOn ? 'quick' : 'key') },
+  { id: 'palette', g: '꺼내 쓰기', n: '한 줄 찾아 붙여넣기 (앱 안에서)', k: [6, 'KeyF'], run: () => { if (HOST && quickOn) host.send('findWindow'); else openPalette(quickOn ? 'quick' : 'key'); } },   // in the memo: the search window of its own
   { id: 'sendPaste', g: '꺼내 쓰기', n: '복사 → 원래 창에 바로 붙여넣기', k: [6, 'Enter'], run: () => sendOut('paste') },
   { id: 'sendCopy', g: '꺼내 쓰기', n: '복사 → 원래 창으로', k: [6, 'KeyC'], run: () => sendOut('copy') },
   { id: 'bold', s: 'ed', g: '편집 (메모 안)', n: '굵게', k: [2, 'KeyB'], run: () => fmt('bold') },

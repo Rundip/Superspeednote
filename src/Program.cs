@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.10";
+        public const string Version = "1.8.11";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -1001,7 +1001,7 @@ namespace SuperSpeedNote
                     OpenPop(true);
                     return;
                 }
-                if (front)                         // inside the app: the search box opens over the app
+                if (front && webIn == this)        // inside the app: the search box opens over the app
                 {
                     if (paletteOpen) Post("palette", "close");
                     else if (webReady) Post("palette", "in");
@@ -1015,6 +1015,8 @@ namespace SuperSpeedNote
             {
                 if (quickOpen)
                 {
+                    // searching meanwhile: the search window goes, the memo has the keys again (it used to put the memo away)
+                    if (popWanted || popShown) { popFromQuick = true; ReleasePop(); return; }
                     IntPtr fg = Native.GetForegroundWindow();
                     if (quickShown && fg != quick.Handle)          // clicked away (it's not in Alt+Tab): back to the memo
                     {
@@ -1052,6 +1054,7 @@ namespace SuperSpeedNote
         // Opens right over the program you are in. Instead of a second page it borrows the app's WebView
         // (moved into this window while it is open), so it is instant and every note is already indexed.
         bool popFromQuick;                              // the search window was opened from the quick memo: it goes back there
+        bool quickHeld;                                 // the memo stays on screen (its picture) while the search window has the page
         void OpenPop(bool fromQuick = false)
         {
             popFromQuick = fromQuick;
@@ -1094,6 +1097,18 @@ namespace SuperSpeedNote
                     var t = new System.Windows.Forms.Timer { Interval = 1500 };   // the page never answered: show it anyway
                     t.Tick += (s, e) => { t.Stop(); t.Dispose(); if (holdWeb && popWanted && webIn == pop) AttachPop(); };
                     t.Start();
+                }
+                // The page is in the quick memo: the memo stays where it is, showing its picture, while the search window
+                // has the page (it used to vanish and come back). Without a picture of it: hidden meanwhile, as before.
+                quickHeld = false;
+                if (webIn == quick && quick != null && quick.Visible && ctl != null)
+                {
+                    // (an empty memo's capture looks blank and isn't taken: its plain look, which is what it shows)
+                    Bitmap pic = WindowPicture(quick.ClientSize, quick.Handle);
+                    ShowVeil(quick, ref quickVeil, pic);
+                    quickHeld = quickVeil != null && Native.IsWindowVisible(quickVeil.Handle);
+                    if (pic != null && (quickVeil == null || quickVeil.Pic != pic)) pic.Dispose();
+                    Native.SetWindowPos(pop.Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x1 /*NOSIZE*/ | 0x2 /*NOMOVE*/ | 0x10 /*NOACTIVATE*/);   // the search window over it
                 }
                 Post("palette", popFromQuick ? "popq" : "pop");
             });
@@ -1166,7 +1181,7 @@ namespace SuperSpeedNote
         void AttachPop()
         {
             if (ctl == null || pop == null) return;
-            if (quick != null && quick.Visible) { HideVeil(quickVeil); quick.Hide(); }   // a quick memo waits until the search is done
+            if (quick != null && quick.Visible && !quickHeld) { HideVeil(quickVeil); quick.Hide(); }   // (no picture of the memo: it waits hidden)
             pop.Attached = true;
             if (!pop.Visible) pop.Show();
             ShowVeil(pop, ref popVeil);
@@ -1183,14 +1198,15 @@ namespace SuperSpeedNote
         // window's size (and, on another monitor, scale). A plain window of that window's colour lies right over it
         // meanwhile, and goes once the page has drawn there.
         StillForm popVeil, quickVeil;
-        void ShowVeil(Form f, ref StillForm v)
+        void ShowVeil(Form f, ref StillForm v, Bitmap pic = null)   // pic: a picture of that window to show (else its plain look)
         {
             try
             {
                 Size cs = f.ClientSize;
                 if (cs.Width < 2 || cs.Height < 2 || !f.Visible) return;
                 if (v == null) v = NewVeil(f);
-                if (v.Pic == null || v.Pic.Size != cs || v.Tint != f.BackColor)
+                if (pic != null && pic.Size == cs) { if (v.Pic != null && v.Pic != pic) v.Pic.Dispose(); v.Pic = pic; v.Tint = Color.Empty; }
+                else if (v.Pic == null || v.Pic.Size != cs || v.Tint != f.BackColor)
                 {
                     var b = new Bitmap(cs.Width, cs.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
                     using (Graphics g = Graphics.FromImage(b))
@@ -1274,11 +1290,17 @@ namespace SuperSpeedNote
             {
                 if (quickOpen && quick != null)
                 {
-                    Native.ShowWindow(quick.Handle, 8 /*SW_SHOWNA: back on top without taking the keyboard*/);
-                    ShowVeil(quick, ref quickVeil);
-                    PutWeb(quick);
+                    if (quickHeld && quick.Visible) PutWeb(quick);    // the memo stayed: back under its picture, which goes once drawn
+                    else
+                    {
+                        Native.ShowWindow(quick.Handle, 8 /*SW_SHOWNA: back on top without taking the keyboard*/);
+                        ShowVeil(quick, ref quickVeil);
+                        PutWeb(quick);
+                    }
+                    quickHeld = false;
                     LiftWhenDrawn(quick, quickVeil);
-                    if (popFromQuick)                       // opened from the memo: the keys go back to it
+                    // opened from the memo, or the memo clicked to leave the search: the keys go back to it
+                    if (popFromQuick || Native.GetForegroundWindow() == quick.Handle)
                     {
                         ForceForeground(quick.Handle);
                         try { ctl.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); } catch { }
@@ -1304,7 +1326,7 @@ namespace SuperSpeedNote
         }
         void DropStill() { if (still != null) { still.Dispose(); still = null; } }
         // the window capture: null when it missed the page (no picture beats a wrong one)
-        Bitmap WindowPicture(Size cs)
+        Bitmap WindowPicture(Size cs, IntPtr of = default(IntPtr))   // of: another of our windows (the quick memo)
         {
             if (cs.Width < 2 || cs.Height < 2) return null;
             Bitmap b = null;
@@ -1315,7 +1337,7 @@ namespace SuperSpeedNote
                 using (Graphics g = Graphics.FromImage(b))
                 {
                     IntPtr hdc = g.GetHdc();
-                    try { ok = Native.PrintWindow(Handle, hdc, 3 /*PW_CLIENTONLY | PW_RENDERFULLCONTENT: the page too*/); }
+                    try { ok = Native.PrintWindow(of != IntPtr.Zero ? of : Handle, hdc, 3 /*PW_CLIENTONLY | PW_RENDERFULLCONTENT: the page too*/); }
                     finally { g.ReleaseHdc(hdc); }
                 }
                 if (ok && !LooksBare(b)) { Bitmap good = b; b = null; return good; }
@@ -1647,6 +1669,7 @@ namespace SuperSpeedNote
         void DetachQuick(bool restoreMain)
         {
             quickOpen = false;
+            quickHeld = false;
             pendingQuick = false;
             if (quick == null) return;
             if (quick.Visible)
@@ -2241,6 +2264,7 @@ namespace SuperSpeedNote
                         if (a == "full" && tray != null) tray.ShowBalloonTip(3000, "Super Speed Note", "메모가 1000개라 새 메모를 만들 수 없어요. 안 쓰는 메모를 지워 주세요.", ToolTipIcon.None);
                     }
                     break;
+                case "findWindow": if (quickShown && !popWanted && !popShown) OpenPop(true); break;   // the search key in the memo: the search window, not a box in the memo
                 case "back": if (!popFromQuick) GoBack(); break;   // Esc in the search window: back to where you were (the memo: DetachPop)
                 case "show": ShowApp(); break;                   // search window -> "open this note"
                 case "drag": BeginDrag(HTCAPTION); break;
