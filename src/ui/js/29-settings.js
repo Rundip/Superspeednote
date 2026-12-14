@@ -37,6 +37,7 @@ function openSettings(tab, keep) {               // keep: back from the key reco
       krow('앱 부르기 / 원래 창으로', '', chip(st.appHotkey, 'id="setAppHk"', hkFailed.has('@app'))) +
       krow('한 줄 찾아 바로 붙여넣기', '쓰던 창 위에 검색창이 떠요', chip(st.findHotkey, 'id="setFindHk"', hkFailed.has('@find'))) +
       krow('빠른 메모', '화면 구석에 새 메모 · 한 번 더 누르면 닫기', chip(st.quickHotkey, 'id="setQuickHk"', hkFailed.has('@quick'))) +
+      krow('최근 메모 열기', '마지막으로 쓴 메모를 바로 열어요 · 한 번 더 누르면 원래 창으로', chip(st.recentHotkey, 'id="setRecentHk"', hkFailed.has('@recent'))) +
       hkNotes.map(n => krow(`메모 · ${esc(titleOf(n) || '제목 없음')}`, '', chip(n.hotkey, `data-note="${n.id}"`, hkFailed.has(n.id)))).join('') +
       `<div class="khint">메모마다 단축키는 메모 제목 옆 [단축키 지정]으로 정해요.</div>`;
     let g = '';
@@ -82,6 +83,7 @@ function openSettings(tab, keep) {               // keep: back from the key reco
       for (const r of $$('.krow', sb)) r.hidden = !!q && !r.textContent.toLowerCase().includes(q);
       for (const h of $$('.kh', sb)) { let n = h.nextElementSibling, any = false; while (n && !n.matches('.kh')) { if (n.matches('.krow') && !n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !!q && !any; }
     });
+    $('#setRecentHk').onclick = () => recordHotkey('최근 메모 열기', st.recentHotkey, '@recent', c => { takeKey(c, '@recent'); st.recentHotkey = c; hkJustSet = c ? '@recent' : null; saveStateSoon(); applyHotkeys(); rerender(); }, back);
     $('#setQuickHk').onclick = () => recordHotkey('빠른 메모', st.quickHotkey, '@quick', c => { takeKey(c, '@quick'); st.quickHotkey = c; st.quickHotkeyMine = true; hkJustSet = c ? '@quick' : null; saveStateSoon(); applyHotkeys(); rerender(); }, back);
     $('#setFindHk').onclick = () => recordHotkey('한 줄 찾아 바로 붙여넣기', st.findHotkey, '@find', c => { takeKey(c, '@find'); st.findHotkey = c; st.findHotkeyMine = true; hkJustSet = c ? '@find' : null; saveStateSoon(); applyHotkeys(); rerender(); }, back);
     $('#setAppHk').onclick = () => recordHotkey('앱 부르기 / 원래 창으로', st.appHotkey, '@app', c => { takeKey(c, '@app'); st.appHotkey = c; hkJustSet = c ? '@app' : null; saveStateSoon(); applyHotkeys(); rerender(); }, back);
@@ -184,7 +186,7 @@ function showHelp() {
   const k = id => kl(id, '');
   const join = (...ids) => ids.map(k).filter(Boolean).join(' / ');
   openModal(`<div class="dlg wide"><div class="dlg-head">${ic('i-help')}<h3>단축키</h3><input id="helpQ" class="sel" data-autofocus placeholder="단축키 찾기 (예: 표, 형광펜, 붙여넣기)" spellcheck="false" autocomplete="off"></div><div class="dlg-body"><div class="help" id="helpList">
-    ${g('어디서든 (전역)', [['앱 부르기 / 원래 창으로', kl0(st.appHotkey)], ['한 줄 찾아 바로 붙여넣기', kl0(st.findHotkey)], ['빠른 메모 (화면 구석에 새 메모 / 닫기)', kl0(st.quickHotkey)], ['메모별 단축키', '누르면 열기 · 다시 누르면 이전 창']])}
+    ${g('어디서든 (전역)', [['앱 부르기 / 원래 창으로', kl0(st.appHotkey)], ['한 줄 찾아 바로 붙여넣기', kl0(st.findHotkey)], ['빠른 메모 (화면 구석에 새 메모 / 닫기)', kl0(st.quickHotkey)], ['최근 메모 열기 (마지막으로 쓴 메모)', st.recentHotkey ? kl0(st.recentHotkey) : '설정 > 단축키에서 지정'], ['메모별 단축키', '누르면 열기 · 다시 누르면 이전 창']])}
     ${g('한 줄 찾아 붙여넣기 검색창', [['원래 창에 바로 붙여넣기', 'Enter / 클릭'], ['N번째 결과 바로 붙여넣기', 'Alt+1~9'], ['칸 · 단어만 골라 붙여넣기', 'Tab / Shift+Tab'], ['복사만 하고 돌아가기', 'Shift+Enter'], ['그 메모 열기', 'Ctrl+Enter'], ['그냥 돌아가기', 'Esc'], ['초성으로 찾기', 'ㄱㅊㅅ → 김철수']])}
     ${g('메모 보드', [['선택 이동', '← ↑ → ↓'], ['열기', 'Enter / 더블클릭'], ['이름 바꾸기', 'F2'], ['삭제 (되돌리기 · 휴지통에서 복원)', 'Del'], ['여러 개 선택', 'Shift+클릭·방향키 / Ctrl+클릭 / Ctrl+A'], ['새 메모', k('newNote')], ['N번째 메모 열기', 'Ctrl+1~9'], ['빠른 이동', k('switcher')], ['검색', k('find')], ['고른 메모 인쇄', k('print')]])}
     ${g('편집', [['굵게 / 밑줄 / 기울임', join('bold', 'underline', 'italic')], ['취소선', k('strike')], ['글자색', k('fgColor')], ['형광펜', k('hl')], ['서식 지우기', k('clearFmt')], ['천 단위 쉼표 (선택한 부분 · 현재 줄의 금액)', k('numComma')], ['글머리 / 번호 목록', join('ul', 'ol')], ['체크리스트', k('chk')], ['체크 표시 / 해제', 'Ctrl+Enter'], ['제목 1 / 2 / 3', join('h1', 'h2', 'h3')], ['구분선', k('hr')], ['날짜·시간', k('stamp')], ['서식 없이 붙여넣기', 'Ctrl+Shift+V'], ['찾기', k('find')], ['인쇄', k('print')], ['확대 / 축소', ['Ctrl+휠', join('zoomIn', 'zoomOut')].filter(Boolean).join(', ')], ['보드로', 'Esc'], ['다음 / 이전 메모', join('nextNote', 'prevNote')], ['실행 취소 / 다시', 'Ctrl+Z / Ctrl+Y'], [ACT.get('quit').n, k('quit')]])}

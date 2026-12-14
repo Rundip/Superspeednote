@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.13";
+        public const string Version = "1.8.14";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -318,6 +318,7 @@ namespace SuperSpeedNote
         Bitmap still;
         Color popBg = Color.White, quickBg = Color.White;
         const string QuickKey = "@quick";
+        const string RecentKey = "@recent";             // the note written last (the page knows which)
         QuickForm quick;
         bool quickOpen, pendingQuick, quickHidMain;   // quickOpen: a quick memo is being written (window may be paused for "find & paste")
         bool quickShown { get { return quick != null && webIn == quick; } }
@@ -1029,6 +1030,12 @@ namespace SuperSpeedNote
                 }
                 if (front) { if (webReady) Post("new"); return; }      // already in the app: just a new note there
                 OpenQuick();
+                return;
+            }
+            if (key == RecentKey)
+            {
+                if (front && webReady) Post("recent", "");    // the page opens it, or answers recentBack when it's open already
+                else Summon(RecentKey);                      // the page opens "@recent" = the note written last
                 return;
             }
             if (front && activeNote == key) GoBack();
@@ -2248,6 +2255,7 @@ namespace SuperSpeedNote
                     break;
                 case "hkSuspend": hotkeysSuspended = a == "1"; ApplyHotkeys(); break;
                 case "active": activeNote = a; break;
+                case "recentBack": GoBack(); break;             // the recent-note hotkey pressed on that note: back to where you were
                 case "palette":                                  // page reports its search window open / closed
                     paletteOpen = a == "1";
                     if (paletteOpen) { if (popWanted && (!popShown || holdWeb)) AttachPop(); }

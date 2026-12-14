@@ -11,7 +11,14 @@ if (HOST) window.chrome.webview.addEventListener('message', e => {
   const i = m.indexOf(SEP);
   const cmd = i < 0 ? m : m.slice(0, i), arg = i < 0 ? '' : m.slice(i + 1);
   switch (cmd) {
-    case 'open': if (noteById(arg)) { closeModal(); closePop(); openNote(arg); } break;
+    case 'open': { const id = arg === '@recent' ? recentId() : arg; if (noteById(id)) { closeModal(); closePop(); openNote(id); } break; }
+    case 'recent': {                              // "recent note" hotkey with the app in front: open it, or back if it's already open
+      const id = recentId();
+      if (!id) break;
+      if (view === 'editor' && cur === id && !modalOpen()) host.send('recentBack');
+      else { closeModal(); closePop(); openNote(id); }
+      break;
+    }
     case 'board': closeModal(); goHome(); break;
     case 'new': closeModal(); newNote(); break;
     case 'focus': homeAgain(); refocus(); break;   // the app window shown: never its hidden pop-up look

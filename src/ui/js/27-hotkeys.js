@@ -75,6 +75,7 @@ function hkOwner(c, skip) {
   if (skip !== '@app' && sameKey(st.appHotkey, c)) return '앱 부르기';
   if (skip !== '@find' && sameKey(st.findHotkey, c)) return '한 줄 찾아 붙여넣기';
   if (skip !== '@quick' && sameKey(st.quickHotkey, c)) return '빠른 메모';
+  if (skip !== '@recent' && sameKey(st.recentHotkey, c)) return '최근 메모 열기';
   const n = S.notes.find(x => x.id !== skip && sameKey(x.hotkey, c));
   return n ? (titleOf(n) || '제목 없음') : '';
 }
@@ -83,16 +84,17 @@ function applyHotkeys() {
   if (st.appHotkey) parts.push(['@app', st.appHotkey.mods, st.appHotkey.vk].join(','));
   if (st.findHotkey) parts.push(['@find', st.findHotkey.mods, st.findHotkey.vk].join(','));
   if (st.quickHotkey) parts.push(['@quick', st.quickHotkey.mods, st.quickHotkey.vk].join(','));
+  if (st.recentHotkey) parts.push(['@recent', st.recentHotkey.mods, st.recentHotkey.vk].join(','));
   for (const n of S.notes) if (n.hotkey) parts.push([n.id, n.hotkey.mods, n.hotkey.vk].join(','));
   host.send('hotkeys', parts.join(';'));
 }
 let recording = false;
 // local = an in-app shortcut (owner = action id) instead of a system-wide hotkey
 function hkSnap() {                              // every hotkey, so any change can be undone in one step
-  return { keys: JSON.stringify(st.keys || {}), app: st.appHotkey, find: st.findHotkey, quick: st.quickHotkey, notes: S.notes.map(n => [n.id, n.hotkey]) };
+  return { keys: JSON.stringify(st.keys || {}), app: st.appHotkey, find: st.findHotkey, quick: st.quickHotkey, recent: st.recentHotkey || null, notes: S.notes.map(n => [n.id, n.hotkey]) };
 }
 function hkRestore(x) {
-  st.keys = JSON.parse(x.keys); st.appHotkey = x.app; st.findHotkey = x.find; st.quickHotkey = x.quick;
+  st.keys = JSON.parse(x.keys); st.appHotkey = x.app; st.findHotkey = x.find; st.quickHotkey = x.quick; st.recentHotkey = x.recent;
   for (const [id, k] of x.notes) { const n = noteById(id); if (n) n.hotkey = k; }
   rebuildKeys(); updateKeyHints(); applyHotkeys(); saveStateSoon(); rerender();
   if (modalOpen() && $('#setTabs')) openSettings('keys', true);
@@ -182,6 +184,7 @@ function takeKey(c, owner) {            // a combo lives in one place only
   if (owner !== '@app' && sameKey(st.appHotkey, c)) st.appHotkey = null;
   if (owner !== '@find' && sameKey(st.findHotkey, c)) st.findHotkey = null;
   if (owner !== '@quick' && sameKey(st.quickHotkey, c)) st.quickHotkey = null;
+  if (owner !== '@recent' && sameKey(st.recentHotkey, c)) st.recentHotkey = null;
   for (const n of S.notes) if (n.id !== owner && sameKey(n.hotkey, c)) n.hotkey = null;
   // a global hotkey wins over an in-app shortcut on the same keys: free that one
   const lo = localOwner(c, null);
@@ -198,7 +201,7 @@ function setNoteHotkey(id, after) {
   }, after);
 }
 const hkWarned = new Set();
-function hotkeyOf(key) { return key === '@app' ? st.appHotkey : key === '@find' ? st.findHotkey : key === '@quick' ? st.quickHotkey : (noteById(key) || {}).hotkey; }
+function hotkeyOf(key) { return key === '@app' ? st.appHotkey : key === '@find' ? st.findHotkey : key === '@quick' ? st.quickHotkey : key === '@recent' ? st.recentHotkey : (noteById(key) || {}).hotkey; }
 // a default global hotkey you never chose yourself moves on to a free combo if another program already has it
 const AUTO_KEYS = {
   '@find': { prop: 'findHotkey', mine: 'findHotkeyMine', name: '한 줄 찾아 붙여넣기', keys: [{ mods: 3, vk: 70, code: 'KeyF', label: 'Ctrl+Alt+F' },
@@ -239,7 +242,16 @@ function onHotkeyStatus(list) {
     $('#setAppHk').classList.toggle('bad', hkFailed.has('@app'));
     $('#setFindHk').classList.toggle('bad', hkFailed.has('@find'));
     $('#setQuickHk').classList.toggle('bad', hkFailed.has('@quick'));
+    if ($('#setRecentHk')) $('#setRecentHk').classList.toggle('bad', hkFailed.has('@recent'));
     for (const b of $$('[data-note]', modal)) b.classList.toggle('bad', hkFailed.has(b.dataset.note));
   }
 }
 
+
+// the note written last (the open one while it has unsaved typing): its own global hotkey opens it from anywhere
+function recentId() {
+  if (cur && dirty && !freshIds.has(cur) && noteById(cur)) return cur;
+  let best = null;
+  for (const n of S.notes) if (!freshIds.has(n.id) && (!best || (n.updated || 0) > (best.updated || 0))) best = n;
+  return best ? best.id : null;
+}
