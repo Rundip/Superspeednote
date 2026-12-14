@@ -98,6 +98,7 @@ function noteMenu(id, x, y, inList) {            // inList: a row of the memo li
     { label: '복제', icon: 'i-plus', action: () => duplicate(id) },
     { label: '내보내기 (.txt)', icon: 'i-export', action: () => exportNote(id, 'txt') },
     { label: '내보내기 (.html)', icon: 'i-export', action: () => exportNote(id, 'html') },
+    { label: '인쇄', icon: 'i-print', kbd: kl('print'), action: () => printNote(id) },
     { sep: true },
     { label: '삭제', icon: 'i-trash', kbd: here ? '' : 'Del', danger: true, action: () => deleteNotes([id], { list: inList }) }
   ]);

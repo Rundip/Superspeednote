@@ -161,6 +161,27 @@ function exportContent(id, kind) {
     : `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(titleOf(n) || '메모')}</title><style>${EXPORT_CSS + EXPORT_LIST_CSS}</style></head><body><h1 class="title">${esc(n.title || '')}</h1><div>${bodies[id] || ''}</div></body></html>`;
   return { name, content };
 }
+// print one note: its exported page goes into a hidden frame and only that frame is printed,
+// so the app's own screen, theme and layout never change (the frame stays until printing ends)
+const PRINT_CSS = '@page{margin:16mm 15mm}body{margin:0;padding:0;max-width:none}h1.title:empty{display:none}pre{background:#f4f6fb;color:#0f1b33;border:1px solid #d6deea}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}';
+let printFrame = null;
+function printNote(id) {
+  const n = noteById(id);
+  if (!n) return;
+  if (id === cur) flushNote();
+  if (printFrame) printFrame.remove();
+  const f = printFrame = document.createElement('iframe');
+  f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+  f.style.cssText = 'position:fixed;left:-12000px;top:0;width:900px;height:700px;border:0;pointer-events:none';
+  f.srcdoc = exportContent(id, 'html').content.replace('</style>', PRINT_CSS + '</style>');
+  f.onload = () => {
+    const w = f.contentWindow;
+    if (!w || printFrame !== f) return;
+    w.addEventListener('afterprint', () => setTimeout(() => { if (printFrame === f) { f.remove(); printFrame = null; } }, 0));
+    try { w.print(); } catch { toast('인쇄 창을 열 수 없어요'); }
+  };
+  document.body.appendChild(f);
+}
 function exportNote(id, kind) {
   const n = noteById(id);
   if (!n) return;

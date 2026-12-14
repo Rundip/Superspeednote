@@ -10,6 +10,7 @@ const ACTIONS = [
   { id: 'closeView', g: '앱 전체', n: '보드로 / 창 닫기', k: [2, 'KeyW'], run: () => { if (view === 'editor' && !listHome()) showBoard(); else { flushAll(); host.send('close'); } } },
   { id: 'save', g: '앱 전체', n: '저장 (원래 자동 저장)', k: [2, 'KeyS'], run: () => { flushAll(); toast('저장했어요 · 따로 누르지 않아도 자동으로 저장돼요'); } },
   { id: 'quit', g: '앱 전체', n: '끄기 (단축키는 계속 대기)', k: [2, 'KeyQ'], run: () => { flushAll(); host.send('quit'); } },
+  { id: 'print', g: '앱 전체', n: '인쇄 (열린 메모 · 보드에서 고른 메모)', k: [2, 'KeyP'], run: () => printNote(view === 'editor' ? cur : selId) },
   { id: 'settings', g: '앱 전체', n: '설정', k: [2, 'Comma'], run: () => openSettings() },
   { id: 'help', g: '앱 전체', n: '단축키 모두 보기', k: [0, 'F1'], run: () => showHelp() },
   { id: 'zoomIn', g: '앱 전체', n: '글자 크게', k: [2, 'Equal'], run: () => zoom(1) },
