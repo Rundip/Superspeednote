@@ -243,9 +243,10 @@ function insertTable(rows, cols) {
 function placeBlock(el) {
   const r = selRange();
   if (!r) { editor.appendChild(el); afterBlock(el); return; }
-  const sc = r.startContainer;
+  let sc = r.startContainer;
   const inTable = (sc.nodeType === 1 ? sc : sc.parentNode).closest('table');
-  if (!r.collapsed && !inTable) r.deleteContents();   // a selected cell keeps its value (its text is only parked)
+  // a selected cell keeps its value (its text is only parked); deleting can move the range's start to another node
+  if (!r.collapsed && !inTable) { r.deleteContents(); sc = r.startContainer; }
   clearNav();
   const block = /^(TABLE|HR)$/;
   if (sc === editor) { editor.insertBefore(el, editor.childNodes[r.startOffset] || null); afterBlock(el); return; }
@@ -266,8 +267,18 @@ function placeBlock(el) {
   if (!after.toString().trim()) { top.after(el); afterBlock(el); return; }
   if (!before.toString().trim()) { top.before(el); return; }
   const tail = after.extractContents();
-  const nb = document.createElement(top.nodeType === 1 && /^(DIV|P|H[1-6]|BLOCKQUOTE|PRE|UL|OL)$/.test(top.nodeName) ? top.nodeName : 'DIV');
+  const isL = top.nodeType === 1 && (top.nodeName === 'UL' || top.nodeName === 'OL');
+  // a list split by the block goes on below it as the same list (checklist / dashes / number style kept, numbers
+  // carried on); the empty rest of the caret's line goes - its sub-items carry on under the block
+  const nb = isL ? top.cloneNode(false) : document.createElement(top.nodeType === 1 && /^(DIV|P|H[1-6]|BLOCKQUOTE|PRE)$/.test(top.nodeName) ? top.nodeName : 'DIV');
   nb.appendChild(tail);
+  if (isL) {
+    const f = nb.firstElementChild;
+    if (f && f.nodeName === 'LI' && !f.textContent.trim() && !f.querySelector('img,table,hr') && f.nextElementSibling) f.remove();
+    nb.removeAttribute('start'); delete nb.dataset.start;
+    const items = [...top.children].filter(x => x.nodeName === 'LI' && !x.classList.contains('nob')).length;
+    if (nb.nodeName === 'OL' && items) nb.dataset.start = String(items + 1);
+  }
   top.after(nb);
   top.after(el);
 }

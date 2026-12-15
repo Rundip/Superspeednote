@@ -51,6 +51,7 @@ function undo() {
   hs.i--;
   const e = hs.st[hs.i];
   applySnap(e.h, e.u || e.s);
+  e.h = editor.innerHTML;                         // as shown (numbers redone): the next Ctrl+Z goes on back, never stuck here
 }
 function redo() {
   finishIme();
@@ -60,6 +61,7 @@ function redo() {
   hs.i++;
   const e = hs.st[hs.i];
   applySnap(e.h, e.s);
+  e.h = editor.innerHTML;
 }
 function applySnap(h, sel) {
   clearNav(); clearObj();

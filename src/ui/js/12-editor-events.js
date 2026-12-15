@@ -15,8 +15,10 @@ editor.addEventListener('beforeinput', e => {
   // there - the lines below then numbered from 1 again (its copy of the list kept a typed "1." start)
   const li = e.inputType === 'insertParagraph' && closestSel('li'), L = li && li.parentElement;
   splitOl = L && L.nodeName === 'OL' && L.parentNode === editor && li.previousElementSibling && li.nextElementSibling && emptyHtml(li.innerHTML) ? L : null;
+  // typing over a selection across lines joins them: numbered lines below count again (as after deleting)
+  if (kind === 'ins') { const r = selRange(); if (r && !r.collapsed && blockOf(r.startContainer) !== blockOf(r.endContainer)) overLines = true; }
 });
-let splitOl = null;
+let splitOl = null, overLines = false;
 function splitOn() {                              // ...so the lines below go on from the ones above
   const L = splitOl;
   splitOl = null;
@@ -42,7 +44,13 @@ editor.addEventListener('input', e => {
     }
   }
   if (e.inputType === 'insertParagraph') splitOn(); else splitOl = null;
-  if (!/^insert(Text|CompositionText|ReplacementText)$/.test(e.inputType)) relist();   // Enter, deleting, a drop: numbers again
+  // a list left with no line in it (Enter / deleting over a selection with a table in it): it goes
+  if (/^(insertParagraph|insertLineBreak|delete)/.test(e.inputType || '')) {
+    const sn = selNode();
+    for (const L of editor.querySelectorAll('ul,ol')) if (L.isConnected && !L.querySelector('li') && !(sn && L.contains(sn))) L.remove();
+  }
+  if (overLines || !/^insert(Text|CompositionText|ReplacementText)$/.test(e.inputType)) relist();   // Enter, deleting, a drop: numbers again
+  overLines = false;
   markDirty();
   histSoon();
   statsSoon();
@@ -107,6 +115,7 @@ editor.addEventListener('keydown', e => {
   // line there, the caret in it. Chrome made a line of a bare line break instead, and a list made on that line took
   // the table below into it.
   if (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey) { const r = selRange(); if (r && r.collapsed && r.startContainer === editor) { e.preventDefault(); edit(lineAtCaret); return; } }
+  if (!e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete' || e.key.length === 1)) selIntoLine();
   const mod = e.ctrlKey || e.metaKey, code = e.code;
   const act = actionFor(e, 'ed');                   // editing shortcuts from Settings > 단축키
   if (act) { e.preventDefault(); e.stopPropagation(); act.run(); return; }
@@ -141,6 +150,7 @@ editor.addEventListener('keydown', e => {
   if (td && (e.key === 'Enter' || e.key === 'Tab') && onTableKey(e, td)) return;
   if (e.key === 'Tab') {
     e.preventDefault();
+    autoList = null;                              // the line moved in / out after its marker made it a list: Backspace is Backspace again
     // several lines selected: their list lines move, also when it starts on a normal line (it made all of it one tab
     // character); with no list line in it nothing happens to them
     const r = selRange(), many = r && !r.collapsed && blockOf(r.startContainer) !== blockOf(r.endContainer);
@@ -157,6 +167,19 @@ editor.addEventListener('keydown', e => {
   if (e.key === ' ' && mdShortcut()) { e.preventDefault(); return; }
   if (e.key === 'Enter' && !e.shiftKey && hrShortcut()) { e.preventDefault(); return; }
 });
+// A selection starting in the note itself, between blocks (Shift+arrow past a table): it starts at the start of the
+// line after instead (the same place on screen), so the key works inside lines - Chrome's Enter there left a bare
+// line break outside any line
+function selIntoLine() {
+  const r = selRange();
+  if (!r || r.collapsed || r.startContainer !== editor) return;
+  let n = editor.childNodes[r.startOffset];
+  if (!n || n.nodeType !== 1 || !/^(DIV|P|H[1-6]|BLOCKQUOTE|PRE|UL|OL)$/.test(n.nodeName)) return;
+  while (n.firstChild && (n.firstChild.nodeType === 3 || /^(DIV|P|H[1-6]|BLOCKQUOTE|PRE|UL|OL|LI|B|I|U|S|SPAN|STRONG|EM|A|CODE|MARK)$/.test(n.firstChild.nodeName))) n = n.firstChild;
+  const z = r.cloneRange();
+  z.setStart(n, 0);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(z);
+}
 function inNavRect(td) {
   if (!td || !navLive() || td.closest('table') !== nav.t) return false;
   const rc = navRect(), ri = td.parentElement.rowIndex, ci = td.cellIndex;

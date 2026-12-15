@@ -39,6 +39,9 @@ function doPaste(text, html, files, plain) {
     return;
   }
   edit(() => {
+    selOffTables();
+    selIntoLine();                                // (a selection from the note itself, between blocks: from the line after)
+    lineAtCaret();                                // the caret between two blocks (before a table, after a divider): in a line first
     const t = text.trim();
     if (/^https?:\/\/\S+$/i.test(t)) exec('insertHTML', `<a href="${esc(t)}">${esc(t)}</a>`);
     else if (closestSel('td') && /\n/.test(text.replace(/\r?\n$/, ''))) exec('insertHTML', esc(text.replace(/\r\n?/g, '\n').replace(/\n+$/, '')).replace(/\n/g, '<br>'));   // lines kept in one cell: as line breaks there
@@ -55,6 +58,19 @@ function doPaste(text, html, files, plain) {
       if (d.innerHTML) exec('insertHTML', d.innerHTML); else exec('insertText', text);
     }
   });
+}
+// A selection from outside a table into one of its cells (or out of one): it ends at the table's edge - what is
+// pasted replaces the part outside it. Chrome put the table into the last pasted line instead.
+function selOffTables() {
+  const r = selRange();
+  if (!r || r.collapsed) return;
+  const tOf = n => { const t = (n.nodeType === 1 ? n : n.parentNode).closest('table'); return t && t.parentNode === editor ? t : null; };
+  const a = tOf(r.startContainer), b = tOf(r.endContainer);
+  if (a === b) return;
+  const z = r.cloneRange();
+  if (a) z.setStartAfter(a);
+  if (b) z.setEndBefore(b);                       // (crossed: the range closes up there)
+  const s = getSelection(); s.removeAllRanges(); s.addRange(z);
 }
 // The lines of a paste, as cell values: no trailing empty line, no empty line between paragraphs from a rich source
 // (a web page or Word put one there), no bullet or check box from a list copied out of a note

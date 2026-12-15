@@ -52,6 +52,10 @@ function selRestore(x) {
 function placeCaret(node, atEnd) {
   if (!node) return;
   if (document.activeElement !== editor) editor.focus({ preventScroll: true });
+  if (node.nodeType === 1 && /^(UL|OL)$/.test(node.nodeName)) {   // a list: its first / last line, never between its items
+    const lis = node.querySelectorAll('li');
+    if (lis.length) node = atEnd ? lis[lis.length - 1] : lis[0];
+  }
   const r = document.createRange();
   if (node.nodeType === 3) { r.setStart(node, atEnd ? node.nodeValue.length : 0); }
   else { r.selectNodeContents(node); r.collapse(!atEnd); }

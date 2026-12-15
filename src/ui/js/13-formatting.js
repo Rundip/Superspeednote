@@ -400,6 +400,111 @@ function caretKeep() {                            // [block, start, end] for a c
   if (!b || /^(LI|TD)$/.test(b.nodeName) || !b.contains(r.endContainer)) return null;
   return [textOffset(b, r.startContainer, r.startOffset), textOffset(b, r.endContainer, r.endOffset)];
 }
+// A heading line ("# 제목") made a list: Chrome puts the list inside the <h1> - a list line can't be a heading here,
+// so the list takes the heading's place (any other text in the heading stays a heading of its own, above / below)
+function headOut(li) {
+  const L = li && li.parentElement, h = L && L.parentElement;
+  if (!h || !/^H[1-6]$/.test(h.nodeName)) return;
+  const parts = [];
+  let run = null;
+  for (const c of [...h.childNodes]) {
+    if (isList(c)) { run = null; parts.push(c); continue; }
+    if (c.nodeType === 3 && !c.data.trim() || c.nodeName === 'BR' && !run) continue;
+    if (!run) { run = document.createElement(h.nodeName); parts.push(run); }
+    run.appendChild(c);
+  }
+  for (const x of parts) h.before(x);
+  h.remove();
+}
+// Lines selected together with a table (Ctrl+A, then the list key): Chrome would make the table a list line of its
+// own and list the text of the cells the selection touches - and a second press couldn't take the list off again.
+// The lines above, between and below the tables are listed each on their own; the tables stay as they are. The
+// selection then covers the same text again. false: no table in the selection.
+function listAroundTables(kind) {
+  const r = selRange();
+  if (!r || r.collapsed) return false;
+  const ts = $$(':scope > table', editor).filter(t => r.intersectsNode(t));
+  if (!ts.length) return false;
+  const k = [textOffset(editor, r.startContainer, r.startOffset), textOffset(editor, r.endContainer, r.endOffset)];
+  const segs = [], a = r.cloneRange();          // live ranges: they follow the changes the earlier parts make
+  for (const t of ts) {
+    const s = a.cloneRange();
+    s.setEndBefore(t);
+    if (!s.collapsed && !t.contains(s.startContainer)) segs.push(s);
+    if (t.contains(r.endContainer)) { a.collapse(true); break; }
+    a.setStartAfter(t);
+  }
+  if (!a.collapsed) segs.push(a);
+  // one on / off for the whole selection, as without a table: the key takes the list off only when every part is
+  // that list already - otherwise the parts that are already it stay (a second toggle per part took them off)
+  const same = L => isList(L) && (kind === 'ol' ? L.nodeName === 'OL' : L.nodeName === 'UL' && (kind === 'chk') === L.classList.contains('checklist') && (kind === 'chk' || L.dataset.type !== 'dash'));
+  const done = segs.map(s => { const bs = [...editor.children].filter(b => s.intersectsNode(b)); return bs.length > 0 && bs.every(same); });
+  const off = done.every(Boolean);
+  const outT = n => !(n.nodeType === 1 ? n : n.parentNode).closest('table');
+  const free = [outT(r.startContainer), outT(r.endContainer)];   // ends outside a table stay outside it
+  const sel = getSelection();
+  segs.forEach((s, i) => {
+    if (s.collapsed || !off && done[i]) return;
+    sel.removeAllRanges(); sel.addRange(s);
+    const plain = !closestSel('li');
+    listInner(kind);
+    lineForBr();
+    const li = closestSel('li');
+    if (li) { liftList(); headOut(li); }
+    if (i && plain && kind === 'ol' && li && li.parentElement.nodeName === 'OL') carryAbove(li.parentElement);   // one list across the table
+  });
+  setSelOffsets(editor, k[0], k[1]);
+  const q = selRange(), tOf = n => (n.nodeType === 1 ? n : n.parentNode).closest('table');
+  if (q) {
+    const a0 = free[0] && tOf(q.startContainer), b0 = free[1] && tOf(q.endContainer);
+    if (a0 || b0) { const z = q.cloneRange(); if (a0) z.setStartBefore(a0); if (b0) z.setEndAfter(b0); sel.removeAllRanges(); sel.addRange(z); }
+  }
+  return true;
+}
+// (list keys) A selection ending in the note itself, between blocks: it ends at the end of the line before - Chrome
+// took the block after it (a table) into the list too
+function selEndInLine() {
+  const r = selRange();
+  if (!r || r.collapsed || r.endContainer !== editor || !r.endOffset) return;
+  let n = editor.childNodes[r.endOffset - 1];
+  if (!n || n.nodeType !== 1 || !/^(DIV|P|H[1-6]|BLOCKQUOTE|PRE|UL|OL)$/.test(n.nodeName)) return;
+  while (n.lastChild && (n.lastChild.nodeType === 3 || /^(DIV|P|H[1-6]|BLOCKQUOTE|PRE|UL|OL|LI|B|I|U|S|SPAN|STRONG|EM|A|CODE|MARK)$/.test(n.lastChild.nodeName))) n = n.lastChild;
+  const z = r.cloneRange();
+  z.setEnd(n, n.nodeType === 3 ? n.nodeValue.length : n.childNodes.length);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(z);
+}
+// The whole cell selected by its own edges (where Ctrl+Z put the selection): its text selected instead - Chrome made
+// the whole table a list line, and a list already in the cell wasn't seen
+function cellSelIn(td) {
+  const r = selRange();
+  if (!r || r.startContainer !== td || r.endContainer !== td || r.startOffset || r.endOffset < td.childNodes.length) return;
+  const w = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+  let first = null, last = null;
+  for (let n; (n = w.nextNode());) { if (!first) first = n; last = n; }
+  if (!first) return;
+  const z = document.createRange(); z.setStart(first, 0); z.setEnd(last, last.nodeValue.length);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(z);
+}
+// A line Chrome took out of a list as bare text right in the note (under a line that ends in a line break): each run
+// of bare text / inline bits there gets a line box of its own (a line break ends one)
+function wrapBare() {
+  const r = selRange(), keep = r && [r.startContainer, r.startOffset, r.endContainer, r.endOffset];
+  let did = false;
+  for (let n = editor.firstChild; n; n = n.nextSibling) {
+    if (!loose(n) || (n.nodeType === 3 && !n.data.trim())) continue;
+    const w = document.createElement('div');
+    editor.insertBefore(w, n);
+    while (w.nextSibling && loose(w.nextSibling) && !(w.nextSibling.nodeType === 3 && !w.nextSibling.data.trim())) {
+      const x = w.nextSibling;
+      w.appendChild(x);
+      if (x.nodeName === 'BR') break;
+    }
+    n = w; did = true;
+  }
+  if (did && keep && keep[0] !== editor && keep[2] !== editor && keep[0].isConnected && keep[2].isConnected) {
+    try { const z = document.createRange(); z.setStart(keep[0], keep[1]); z.setEnd(keep[2], keep[3]); const s = getSelection(); s.removeAllRanges(); s.addRange(z); } catch (e) { /* as it is */ }
+  }
+}
 // Chrome builds a list made from a top-level line inside that line's <div>: lift it out (the caret stays put)
 function liftList() {
   const li = closestSel('li'), L = li && li.closest('ul,ol'), w = L && L.parentNode;
@@ -416,7 +521,7 @@ function toggleList(kind) {
   // selected cells (not being edited): each whole cell, they stay selected. Chrome copies the selected cell's look
   // (no caret, clear background) onto the text it takes out of a list: that wrapper goes
   const oneCell = navLive() && nav.ar === nav.fr && nav.ac === nav.fc;
-  if (onCells(c => { editor.classList.remove('cellnav'); listInner(kind); plainSpans(c); })) {
+  if (onCells(c => { editor.classList.remove('cellnav'); cellSelIn(c); listInner(kind); plainSpans(c); })) {
     // One cell: you are about to write in it. It opens for editing with the caret at the end of its last line, so the
     // next key goes on in the bullet - a key on a selected cell starts it over, which took the new bullet (and the
     // cell's text) away again. Several cells stay selected: the list went on each of them.
@@ -430,24 +535,29 @@ function toggleList(kind) {
     }
     return;
   }
+  selIntoLine(); selEndInLine();                  // a selection that starts / ends between blocks (Shift+arrow past a table): in the lines
   if (needsRoot()) ensureRoot();
   if ((kind === 'ol' || kind === 'ul') && typedMarker(kind)) return;   // "3. 가설" / "- 참고" written as text: listed by that mark
   const keep = caretKeep();                       // making a list keeps the caret where you were typing
   // in a cell being edited: the caret's place in the cell's text, kept the same way
-  const td = !keep && closestSel('td'), r0 = td && selRange();
+  // (a selection from a cell on past its table is lines, not the cell)
+  const td0 = !keep && closestSel('td'), rq = td0 && selRange();
+  const td = rq && td0.closest('table').contains(rq.endContainer) ? td0 : null;
+  if (td) cellSelIn(td);
+  const r0 = td && selRange();
   const keepTd = r0 ? [textOffset(td, r0.startContainer, r0.startOffset), textOffset(td, r0.endContainer, r0.endOffset)] : null;
   const plain = kind === 'ol' && !td && !closestSel('li');   // a normal line made a numbered one
   let carried = false;
   edit(() => {
     lineAtCaret();
     const r1 = plain && selRange(), nb = r1 ? neighbours(r1.startContainer, r1.endContainer) : null;
-    listInner(kind);
-    lineForBr();
+    if (td || !listAroundTables(kind)) { listInner(kind); lineForBr(); }
     const li = closestSel('li');
-    if (li) { liftList(); if (keep) setSelOffsets(li, keep[0], keep[1]); }
+    if (li) { liftList(); headOut(li); if (keep) setSelOffsets(li, keep[0], keep[1]); }
     if (nb && li && li.parentElement.nodeName === 'OL') keepTop(nb, li.parentElement, n => n.tag === 'OL');
     if (keepTd && td.isConnected) setSelOffsets(td, keepTd[0], keepTd[1]);
     if (plain && li) carried = carryAbove(li.parentElement);
+    wrapBare();
   });
   updateToolbar();
   if (carried && !st.tipOlCarry) { st.tipOlCarry = 1; saveStateSoon(); toast('위 번호에 이어서 매겼어요 · 1부터 시작하려면 오른쪽 클릭 › 1부터 다시 시작'); }
