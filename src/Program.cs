@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.16";
+        public const string Version = "1.8.17";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -1911,8 +1911,10 @@ namespace SuperSpeedNote
             trayIcon = LoadIcon(SystemInformation.SmallIconSize.Width);
             tray = new NotifyIcon { Icon = trayIcon, Visible = true };
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ToggleFromTray(); };
-            tray.ContextMenuStrip = new ContextMenuStrip();
-            tray.ContextMenuStrip.Opening += (s, e) => { BuildTrayMenu(); e.Cancel = false; };
+            var menu = new ContextMenuStrip { ShowImageMargin = false, Font = new Font("Malgun Gothic", 9.5f) };
+            menu.Opening += (s, e) => { BuildTrayMenu(); e.Cancel = false; };
+            menu.Opened += (s, e) => { int round = 2; Native.DwmSetWindowAttribute(menu.Handle, 33 /*rounded corners (Windows 11)*/, ref round, 4); };
+            tray.ContextMenuStrip = menu;
             UpdateTrayText();
 
             backupTimer = new System.Windows.Forms.Timer { Interval = 60 * 60 * 1000 };
@@ -1930,6 +1932,10 @@ namespace SuperSpeedNote
             items.Add(new ToolStripSeparator());
             if (webStarted && startupMode != "off") items.Add("끄기 (단축키는 계속 대기)", null, (s, e) => Quit(false));
             items.Add("완전 종료", null, (s, e) => Quit(true));
+            tray.ContextMenuStrip.Renderer = new MenuLook(popBg.GetBrightness() < 0.5f);
+            foreach (ToolStripItem it in items) if (it is ToolStripMenuItem) it.Padding = new Padding(0, 5, 0, 5);
+            items[0].Margin = new Padding(0, 3, 0, 0);
+            items[items.Count - 1].Margin = new Padding(0, 0, 0, 3);
         }
 
         void UpdateTrayText()
@@ -2352,16 +2358,13 @@ namespace SuperSpeedNote
                 case "outerPick":
                     BeginInvoke(new Action(() =>
                     {
-                        using (var dlg = new FolderBrowserDialog { Description = "메모를 백업할 폴더 (앱을 지워도 남는 곳 · OneDrive 폴더면 클라우드에도)", SelectedPath = OuterBackup.Dir, ShowNewFolderButton = true })
-                        {
-                            if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                            string d = dlg.SelectedPath;
-                            if (!d.EndsWith("Super Speed Note 백업", StringComparison.OrdinalIgnoreCase)) d = Path.Combine(d, "Super Speed Note 백업");
-                            OuterBackup.Set(d.Equals(OuterBackup.DefaultDir, StringComparison.OrdinalIgnoreCase) ? "" : d);
-                            outerDirty = true;
-                            OuterNow(ok => Post("outerInfo", OuterInfo()));
-                            Post("outerInfo", OuterInfo());
-                        }
+                        string d = FolderPicker.Pick(this, "메모를 백업할 폴더 (앱을 지워도 남는 곳 · OneDrive 폴더면 클라우드에도)", OuterBackup.Dir);
+                        if (d == null) return;
+                        if (!d.EndsWith("Super Speed Note 백업", StringComparison.OrdinalIgnoreCase)) d = Path.Combine(d, "Super Speed Note 백업");
+                        OuterBackup.Set(d.Equals(OuterBackup.DefaultDir, StringComparison.OrdinalIgnoreCase) ? "" : d);
+                        outerDirty = true;
+                        OuterNow(ok => Post("outerInfo", OuterInfo()));
+                        Post("outerInfo", OuterInfo());
                     }));
                     break;
                 case "outerOpen":
@@ -3709,6 +3712,147 @@ namespace SuperSpeedNote
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             File.Move(path, target);
             if (info.Length > 0) File.WriteAllText(Path.ChangeExtension(target, ".json"), info, Utf8);
+        }
+    }
+
+    // The tray menu in the app's own look (its menus' colours, light or dark) instead of the old Windows one
+    sealed class MenuLook : ToolStripProfessionalRenderer
+    {
+        readonly Color back, line, hover, ink, faint;
+
+        public MenuLook(bool dark)
+        {
+            RoundedEdges = false;
+            back = dark ? Color.FromArgb(0x12, 0x1E, 0x3B) : Color.White;
+            line = dark ? Color.FromArgb(0x2B, 0x3B, 0x62) : Color.FromArgb(0xD6, 0xDE, 0xEA);
+            hover = dark ? Color.FromArgb(0x22, 0x32, 0x5C) : Color.FromArgb(0xEA, 0xF0, 0xFC);
+            ink = dark ? Color.FromArgb(0xE6, 0xEC, 0xF8) : Color.FromArgb(0x10, 0x1A, 0x30);
+            faint = dark ? Color.FromArgb(0x1D, 0x2A, 0x48) : Color.FromArgb(0xE7, 0xEC, 0xF4);
+        }
+
+        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { e.Graphics.Clear(back); }
+        protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            using (var p = new Pen(line)) e.Graphics.DrawRectangle(p, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Selected || !e.Item.Enabled) return;
+            int r = Math.Max(4, e.Item.Height / 3);                    // corner diameter
+            var b = new Rectangle(4, 1, e.ToolStrip.Width - e.Item.Bounds.Left - 9, e.Item.Height - 3);   // (an item can be wider than its menu)
+            using (var path = new GraphicsPath())
+            using (var fill = new SolidBrush(hover))
+            {
+                path.AddArc(b.Left, b.Top, r, r, 180, 90);
+                path.AddArc(b.Right - r, b.Top, r, r, 270, 90);
+                path.AddArc(b.Right - r, b.Bottom - r, r, r, 0, 90);
+                path.AddArc(b.Left, b.Bottom - r, r, r, 90, 90);
+                path.CloseFigure();
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                e.Graphics.FillPath(fill, path);
+                e.Graphics.SmoothingMode = SmoothingMode.Default;
+            }
+        }
+
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            int y = e.Item.Height / 2;
+            using (var p = new Pen(faint)) e.Graphics.DrawLine(p, 8, y, e.Item.Width - 8, y);
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = ink;
+            e.TextRectangle = new Rectangle(e.TextRectangle.X + 4, 0, e.TextRectangle.Width, e.Item.Height - 1);
+            e.TextFormat = (e.TextFormat & ~TextFormatFlags.Bottom) | TextFormatFlags.VerticalCenter;
+            base.OnRenderItemText(e);
+        }
+    }
+
+    // Windows' present folder window (address bar, favourites, search) - .NET 4.8's own FolderBrowserDialog still is the
+    // small tree of Windows XP. That one only if this can't be made.
+    static class FolderPicker
+    {
+        public static string Pick(IWin32Window owner, string title, string start)
+        {
+            IFileDialog dlg = null;
+            try
+            {
+                dlg = (IFileDialog)new FileOpenDialogCom();
+                uint opt;
+                dlg.GetOptions(out opt);
+                dlg.SetOptions(opt | 0x20 /*FOS_PICKFOLDERS*/ | 0x40 /*FOS_FORCEFILESYSTEM*/ | 0x8 /*FOS_NOCHANGEDIR*/);
+                dlg.SetTitle(title);
+                dlg.SetOkButtonLabel("이 폴더에 백업");
+                IShellItem at = Item(start) ?? Item(Path.GetDirectoryName(start));
+                if (at != null) dlg.SetFolder(at);
+            }
+            catch (Exception ex) { Program.Log(ex); return Old(owner, title, start); }
+            try
+            {
+                if (dlg.Show(owner.Handle) != 0) return null;          // cancelled
+                IShellItem got;
+                dlg.GetResult(out got);
+                IntPtr p;
+                got.GetDisplayName(0x80058000 /*SIGDN_FILESYSPATH*/, out p);
+                try { return Marshal.PtrToStringUni(p); } finally { Marshal.FreeCoTaskMem(p); }
+            }
+            catch (Exception ex) { Program.Log(ex); return null; }
+            finally { Marshal.ReleaseComObject(dlg); }
+        }
+
+        static IShellItem Item(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) return null;
+            Guid iid = typeof(IShellItem).GUID;
+            IShellItem it;
+            return SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out it) == 0 ? it : null;
+        }
+
+        static string Old(IWin32Window owner, string title, string start)
+        {
+            using (var dlg = new FolderBrowserDialog { Description = title, SelectedPath = start, ShowNewFolderButton = true })
+                return dlg.ShowDialog(owner) == DialogResult.OK ? dlg.SelectedPath : null;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int SHCreateItemFromParsingName(string path, IntPtr bindCtx, ref Guid riid, out IShellItem item);
+
+        [ComImport, Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")]
+        class FileOpenDialogCom { }
+
+        [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IShellItem
+        {
+            void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+            void GetParent(out IShellItem parent);
+            void GetDisplayName(uint sigdn, out IntPtr name);
+        }
+
+        [ComImport, Guid("42F85136-DB7E-439C-85F1-E4075D135FC8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IFileDialog                                          // in the order of the real one, up to GetResult
+        {
+            [PreserveSig] int Show(IntPtr owner);
+            void SetFileTypes(uint count, IntPtr specs);
+            void SetFileTypeIndex(uint index);
+            void GetFileTypeIndex(out uint index);
+            void Advise(IntPtr events, out uint cookie);
+            void Unadvise(uint cookie);
+            void SetOptions(uint options);
+            void GetOptions(out uint options);
+            void SetDefaultFolder(IShellItem folder);
+            void SetFolder(IShellItem folder);
+            void GetFolder(out IShellItem folder);
+            void GetCurrentSelection(out IShellItem item);
+            void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string name);
+            void GetFileName(out IntPtr name);
+            void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string title);
+            void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string text);
+            void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string label);
+            void GetResult(out IShellItem item);
         }
     }
 

@@ -703,7 +703,7 @@ editor.addEventListener('contextmenu', e => {
       { label: '왼쪽 정렬', icon: 'i-al-l', kbd: kl('alignL'), on: !anyIs('al-c') && !anyIs('al-r'), action: () => cellAlign('l') },
       { label: '가운데 정렬', icon: 'i-al-c', kbd: kl('alignC'), on: all(c => c.classList.contains('al-c')), action: () => cellAlign('c') },
       { label: '오른쪽 정렬', icon: 'i-al-r', kbd: kl('alignR'), on: all(c => c.classList.contains('al-r')), action: () => cellAlign('r') },
-      { label: '천 단위 쉼표 (1,000)', glyph: '<b>,</b>', kbd: kl('numComma'), on: all(c => c.classList.contains('num')), action: cellNum });
+      { label: '천 단위 쉼표 (1,000)', glyph: '<b class="mg-n">1,0</b>', kbd: kl('numComma'), on: all(c => c.classList.contains('num')), action: cellNum });
     items.push({ sep: true },
       { label: '위에 행 삽입', kbd: kl('rowAbove'), action: () => tableOp('rowAbove', t, td) },
       { label: '아래에 행 삽입', kbd: kl('rowBelow'), action: () => tableOp('rowBelow', t, td) },
@@ -731,7 +731,7 @@ editor.addEventListener('contextmenu', e => {
     // digits, so the menu opens at once - the command itself says what it did)
     const sr = selRange(), long = sr && !sr.collapsed && sr.toString();
     const np = long && long.length > 5000 ? { mode: /\d{4}|\d,\d{3}/.test(long) ? 'on' : '' } : numPlan();
-    if (np && np.mode) items.push({ label: '천 단위 쉼표 (1,000)', glyph: '<b>,</b>', kbd: kl('numComma'), on: np.mode === 'off', action: cellNum });
+    if (np && np.mode) items.push({ label: '천 단위 쉼표 (1,000)', glyph: '<b class="mg-n">1,0</b>', kbd: kl('numComma'), on: np.mode === 'off', action: cellNum });
   }
   items.push({ sep: true }, { label: '모두 선택', kbd: td ? '' : 'Ctrl+A', action: () => { clearNav(); editor.focus(); exec('selectAll'); } });
   showMenu(e.clientX, e.clientY, items);

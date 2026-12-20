@@ -34,14 +34,15 @@ pop.addEventListener('click', e => {
   closePop();
   f(b);
 });
-document.addEventListener('mousedown', e => { if (!pop.hidden && !pop.contains(e.target)) closePop(); }, true);
+let popShutAt = null;                             // the button whose press just closed the open menu
+document.addEventListener('mousedown', e => { const open = !pop.hidden && !pop.contains(e.target); popShutAt = open ? e.target.closest('button') : null; if (open) closePop(); }, true);
 window.addEventListener('blur', closePop);
 function showMenu(x, y, items) {
   const html = items.map((it, i) => {
     if (it.sep) return '<div class="msep"></div>';
     if (it.colors) return `<div class="mlabel">색상</div><div class="swatches">${COLOR_KEYS.map(k => `<button class="sw${it.value === k ? ' on' : ''}" data-i="${i}" data-c="${k}" title="${COLOR_NAMES[k]}" style="--c:${NOTE_COLORS[k]};background:var(--c)"></button>`).join('')}</div>`;
     if (it.chips) return `<div class="mlabel">${esc(it.title || '')}</div><div class="mchips">${it.chips.map((c, j) => `<button class="mchip${c.on ? ' on' : ''}" data-i="${i}" data-c="${j}">${esc(c.label)}</button>`).join('')}</div>`;   // a row of small choices
-    return `<button class="mit${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}" data-i="${i}"${it.disabled ? ' disabled' : ''}>${it.glyph ? `<i class="mg">${it.glyph}</i>` : it.icon ? ic(it.icon) : '<i></i>'}<span>${esc(it.label)}</span>${it.kbd ? `<kbd>${esc(it.kbd)}</kbd>` : ''}</button>`;
+    return `<button class="mit${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}" data-i="${i}"${it.disabled ? ' disabled' : ''}>${it.glyph ? `<i class="mg">${it.glyph}</i>` : it.icon ? ic(it.icon) : '<i></i>'}<span${it.face ? ` style='font-family:${it.face}'` : ''}>${esc(it.label)}</span>${it.kbd ? `<kbd>${esc(it.kbd)}</kbd>` : ''}</button>`;
   }).join('');
   showPop(x, y, html, b => {
     const it = items[+b.dataset.i];

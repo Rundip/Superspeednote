@@ -212,5 +212,5 @@ $('#btnBack').onclick = showBoard;
 for (const g of $$('.vseg')) g.onclick = e => { const b = e.target.closest('button[data-home]'); if (b) setHome(b.dataset.home); };
 $('#btnSbNew').onclick = newNote;
 $('#btnNew').onclick = newNote;
-$('#btnTrash').onclick = openTrash;
+$('#btnTrash').onclick = () => openTrash();
 

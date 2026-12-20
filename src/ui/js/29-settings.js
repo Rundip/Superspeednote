@@ -22,7 +22,9 @@ function setOnTop(on) {
   st.onTop = on; const b = $('#btnTop'); b.classList.toggle('on', on); b.title = `항상 위에 표시 · ${on ? '켜짐' : '꺼짐'}`;
   host.send('top', on ? '1' : '0'); saveStateSoon();
 }
-function openSettings(tab, keep) {               // keep: back from the key recorder, at the same scroll
+// a list being narrowed down keeps its dialog's size: nothing jumps under the pointer while you type
+function steadyDlg() { const d = modal.querySelector('.dlg'); if (d && !d.style.height) d.style.height = d.offsetHeight + 'px'; }
+function openSettings(tab, keep) {              // keep: back from the key recorder, at the same scroll
   tab = tab || 'general';
   if (!keep) keysScroll = 0;
   const sw = (k, on) => `<button class="switch${on ? ' on' : ''}" data-sw="${k}"></button>`;
@@ -32,7 +34,7 @@ function openSettings(tab, keep) {               // keep: back from the key reco
   if (tab === 'keys') {
     const krow = (name, sub, c) => `<div class="krow"><div class="kname">${name}${sub ? `<small>${sub}</small>` : ''}</div><div class="kbtns">${c}</div></div>`;
     const hkNotes = S.notes.filter(n => n.hotkey);
-    let h = `<input class="sel kfilter" id="kFilter" placeholder="동작이나 키로 찾기 (예: 표, Ctrl+K)" spellcheck="false" autocomplete="off">` +
+    let h = `<label class="sbox kfilter">${ic('i-search')}<input id="kFilter" placeholder="동작이나 키로 찾기 (예: 표, Ctrl+K)" spellcheck="false" autocomplete="off"></label>` +
       `<h4 class="kh">어디서든 · 전역 단축키 <small>다른 프로그램을 쓰다가 눌러도 동작</small></h4>` +
       krow('앱 부르기 / 원래 창으로', '', chip(st.appHotkey, 'id="setAppHk"', hkFailed.has('@app'))) +
       krow('한 줄 찾아 바로 붙여넣기', '쓰던 창 위에 검색창이 떠요', chip(st.findHotkey, 'id="setFindHk"', hkFailed.has('@find'))) +
@@ -44,7 +46,7 @@ function openSettings(tab, keep) {               // keep: back from the key reco
     for (const a of ACTIONS) {
       if (a.g !== g) { g = a.g; h += `<h4 class="kh">${esc(g)}${a.s === 'ed' ? ' <small>메모에 글을 쓰는 중에 동작</small>' : ''}</h4>`; }
       const k = keyOf(a.id), d = defKey(a), changed = !(k === d || (k && d && k.mods === d.mods && k.code === d.code));
-      h += krow(esc(a.n), '', (changed ? `<button class="kreset" data-reset="${a.id}" title="기본값(${d ? esc(d.label) : '지정 안 함'})으로">↺</button>` : '') + chip(k, `data-act="${a.id}"`));
+      h += krow(esc(a.n), '', (changed ? `<button class="kreset" data-reset="${a.id}" title="기본값(${d ? esc(d.label) : '지정 안 함'})으로">${ic('i-reset')}</button>` : '') + chip(k, `data-act="${a.id}"`));
     }
     h += `<div class="khint">바꿀 수 없는 키: 복사·붙여넣기·실행 취소 (Ctrl+C/V/X/Z/Y/A) · Ctrl+1~9 메모 열기 · Esc · F2 · 표 안의 Enter / Tab / 방향키</div>`;
     body = h;
@@ -52,7 +54,7 @@ function openSettings(tab, keep) {               // keep: back from the key reco
     const pct = zoomPct() + '%';
     body = `<h4 class="kh">보기</h4>
     ${row('테마', '눈이 편한 쪽으로 · 제목 표시줄 버튼으로도 바꿔요', `<div class="seg" id="setTheme"><button data-v="light">라이트</button><button data-v="dark">다크</button></div>`)}
-    ${row('에디터 글꼴', `<span class="font-sample" id="fontSample" style="font-family:${(FONTS[st.font] || FONTS.ui)[1]}">가나다 ABC 123 — 빠른 메모</span>`, `<select class="sel" id="setFont">${Object.entries(FONTS).map(([k, v]) => `<option value="${k}"${st.font === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>`)}
+    ${row('에디터 글꼴', `<span class="font-sample" id="fontSample" style="font-family:${(FONTS[st.font] || FONTS.ui)[1]}">가나다 ABC 123 — 빠른 메모</span>`, `<button class="pick-btn" id="setFont" aria-haspopup="menu"><span>${(FONTS[st.font] || FONTS.ui)[0]}</span>${ic('i-chev')}</button>`)}
     ${row('글자 크기', 'Ctrl + 마우스 휠로도 조절', `<div class="seg"><button data-z="-1">−</button><span class="val" id="setZ">${pct}</span><button data-z="1">+</button></div>`)}
     ${row('항상 위에 표시', '', sw('onTop', st.onTop))}
     <h4 class="kh">실행</h4>
@@ -80,8 +82,14 @@ function openSettings(tab, keep) {               // keep: back from the key reco
     sb.addEventListener('scroll', () => { keysScroll = sb.scrollTop; });
     kf.addEventListener('input', () => {          // find an action by its name or its key
       const q = kf.value.trim().toLowerCase();
+      steadyDlg();
       for (const r of $$('.krow', sb)) r.hidden = !!q && !r.textContent.toLowerCase().includes(q);
       for (const h of $$('.kh', sb)) { let n = h.nextElementSibling, any = false; while (n && !n.matches('.kh')) { if (n.matches('.krow') && !n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !!q && !any; }
+      for (const t of $$('.khint', sb)) t.hidden = !!q;
+      const none = !$$('.krow', sb).some(r => !r.hidden);
+      let e = $('#kNone');
+      if (none && !e) { e = document.createElement('p'); e.id = 'kNone'; e.className = 'qs-empty'; e.textContent = '찾는 단축키가 없어요'; sb.append(e); }
+      if (e) e.hidden = !none;
     });
     $('#setRecentHk').onclick = () => recordHotkey('최근 메모 열기', st.recentHotkey, '@recent', c => { takeKey(c, '@recent'); st.recentHotkey = c; hkJustSet = c ? '@recent' : null; saveStateSoon(); applyHotkeys(); rerender(); }, back);
     $('#setQuickHk').onclick = () => recordHotkey('빠른 메모', st.quickHotkey, '@quick', c => { takeKey(c, '@quick'); st.quickHotkey = c; st.quickHotkeyMine = true; hkJustSet = c ? '@quick' : null; saveStateSoon(); applyHotkeys(); rerender(); }, back);
@@ -143,7 +151,24 @@ function openSettings(tab, keep) {               // keep: back from the key reco
       else if (b.dataset.v === 'off' && prev !== 'off') toast('이제 앱을 끄면 메모 단축키도 꺼져요', '되돌리기', () => { boot.autostart = prev; host.send('autostart', prev); syncQuitLabel(); if ($('#setStart')) paintStart(); });
     };
   }
-  $('#setFont').onchange = e => { st.font = e.target.value; applyFont(); saveStateSoon(); $('#fontSample').style.fontFamily = (FONTS[st.font] || FONTS.ui)[1]; };
+  const fb = $('#setFont');                        // the app's own menu, each font shown in itself
+  const fontMenu = () => {
+    const r = fb.getBoundingClientRect(), cur = FONTS[st.font] ? st.font : 'ui';
+    popAnchorTop = r.top;
+    showMenu(r.left, r.bottom + 6, Object.entries(FONTS).map(([k, v]) => ({ label: v[0], face: v[1], on: k === cur, glyph: k === cur ? '✓' : '', action: () => {
+      st.font = k; applyFont(); saveStateSoon();
+      fb.firstElementChild.textContent = v[0]; $('#fontSample').style.fontFamily = v[1];
+    } })));
+    pop.style.left = Math.max(8, r.right - pop.offsetWidth) + 'px';
+    const on = pop.querySelector('.mit.on');
+    if (on) on.classList.add('cur');
+    popKey = e => { const c = e.key === ' ' && pop.querySelector('.mit.cur'); if (c) c.click(); return !!c; };   // Space picks, as in any drop-down
+  };
+  let fontShut = false;                           // this press just closed its menu: the click doesn't open it again
+  fb.addEventListener('mousedown', () => { fontShut = popShutAt === fb; });
+  fb.onclick = () => { if (!fontShut) fontMenu(); fontShut = false; };
+  fb.onkeydown = e => { if (pop.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); fontMenu(); } };
+  $('#setBody').addEventListener('scroll', closePop);
   for (const b of $$('[data-z]', modal)) b.onclick = () => { zoom(+b.dataset.z); $('#setZ').textContent = zoomPct() + '%'; };
   $('#setOpen').onclick = () => host.send('openData');
   $('#setBackup').onclick = e => {
@@ -185,7 +210,7 @@ function showHelp() {
   const g = (title, rows) => `<h4>${title}</h4>` + rows.filter(r => r[1]).map(([a, b]) => `<div><span>${a}</span>${isKey(b) ? `<kbd>${esc(b)}</kbd>` : `<em class="hnote">${esc(b)}</em>`}</div>`).join('');
   const k = id => kl(id, '');
   const join = (...ids) => ids.map(k).filter(Boolean).join(' / ');
-  openModal(`<div class="dlg wide"><div class="dlg-head">${ic('i-help')}<h3>단축키</h3><input id="helpQ" class="sel" data-autofocus placeholder="단축키 찾기 (예: 표, 형광펜, 붙여넣기)" spellcheck="false" autocomplete="off"></div><div class="dlg-body"><div class="help" id="helpList">
+  openModal(`<div class="dlg wide"><div class="dlg-head">${ic('i-help')}<h3>단축키</h3><label class="sbox" id="helpBox">${ic('i-search')}<input id="helpQ" data-autofocus placeholder="단축키 찾기 (예: 표, 형광펜)" spellcheck="false" autocomplete="off"></label></div><div class="dlg-body"><div class="help" id="helpList">
     ${g('어디서든 (전역)', [['앱 부르기 / 원래 창으로', kl0(st.appHotkey)], ['한 줄 찾아 바로 붙여넣기', kl0(st.findHotkey)], ['빠른 메모 (화면 구석에 새 메모 / 닫기)', kl0(st.quickHotkey)], ['최근 메모 열기 (마지막으로 쓴 메모)', st.recentHotkey ? kl0(st.recentHotkey) : '설정 > 단축키에서 지정'], ['메모별 단축키', '누르면 열기 · 다시 누르면 이전 창']])}
     ${g('한 줄 찾아 붙여넣기 검색창', [['원래 창에 바로 붙여넣기', 'Enter / 클릭'], ['N번째 결과 바로 붙여넣기', 'Alt+1~9'], ['칸 · 단어만 골라 붙여넣기', 'Tab / Shift+Tab'], ['복사만 하고 돌아가기', 'Shift+Enter'], ['그 메모 열기', 'Ctrl+Enter'], ['그냥 돌아가기', 'Esc'], ['초성으로 찾기', 'ㄱㅊㅅ → 김철수']])}
     ${g('메모 보드', [['선택 이동', '← ↑ → ↓'], ['열기', 'Enter / 더블클릭'], ['이름 바꾸기', 'F2'], ['삭제 (되돌리기 · 휴지통에서 복원)', 'Del'], ['여러 개 선택', 'Shift+클릭·방향키 / Ctrl+클릭 / Ctrl+A'], ['새 메모', k('newNote')], ['N번째 메모 열기', 'Ctrl+1~9'], ['빠른 이동', k('switcher')], ['검색', k('find')], ['고른 메모 인쇄', k('print')]])}
@@ -208,6 +233,7 @@ function showHelp() {
   }
   q.addEventListener('input', () => {             // filter rows; a heading goes when none of its rows is left
     const t = q.value.trim().toLowerCase();
+    steadyDlg();
     let shown = 0;
     for (const d of $$('div', list)) { d.hidden = !!t && !d.textContent.toLowerCase().includes(t); if (!d.hidden) shown++; }
     for (const h of $$('h4', list)) { let n = h.nextElementSibling, any = false; while (n && n.nodeName !== 'H4') { if (!n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !!t && !any; }

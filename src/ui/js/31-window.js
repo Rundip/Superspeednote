@@ -22,7 +22,7 @@ $('#btnSwitch').onclick = openSwitcher;
 $('#btnTop').onclick = () => { setOnTop(!st.onTop); toast(st.onTop ? '항상 위에 표시를 켰어요' : '항상 위에 표시를 껐어요'); };
 $('#btnPal').onclick = () => openPalette('key');
 $('#btnTheme').onclick = () => setTheme(st.theme === 'dark' ? 'light' : 'dark');
-$('#btnSettings').onclick = openSettings;
+$('#btnSettings').onclick = () => openSettings();   // (not the click itself as its tab: neither tab looked chosen)
 $('#stZoom').onclick = () => zoom(0);
 $('#titlebar').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });   // its buttons leave the keys where they are (the note, the list)
 $('#noteHead').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
