@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.17";
+        public const string Version = "1.8.18";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -126,7 +126,7 @@ namespace SuperSpeedNote
 
             AppDomain.CurrentDomain.AssemblyResolve += ResolveEmbedded;
             Application.ThreadException += (s, e) => Log(e.Exception);
-            AppDomain.CurrentDomain.UnhandledException += (s, e) => Log(e.ExceptionObject as Exception);
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => { Log(e.ExceptionObject as Exception); MainForm.DropTray(); };
             Run(tray, standby, dev, ui);
             GC.KeepAlive(mutex);
         }
@@ -1909,7 +1909,7 @@ namespace SuperSpeedNote
         void SetupTray()
         {
             trayIcon = LoadIcon(SystemInformation.SmallIconSize.Width);
-            tray = new NotifyIcon { Icon = trayIcon, Visible = true };
+            trayNow = tray = new NotifyIcon { Icon = trayIcon, Visible = true };
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ToggleFromTray(); };
             var menu = new ContextMenuStrip { ShowImageMargin = false, Font = new Font("Malgun Gothic", 9.5f) };
             menu.Opening += (s, e) => { BuildTrayMenu(); e.Cancel = false; };
@@ -2034,6 +2034,7 @@ namespace SuperSpeedNote
                     "https://go.microsoft.com/fwlink/p/?LinkId=2124703 에서 런타임을 설치한 뒤 다시 실행해 주세요.\n\n" + ex.Message,
                     "Super Speed Note", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 finished = true;
+                DropTray();                                     // (started hidden, the form never closes: nothing else would)
                 Application.Exit();
             }
         }
@@ -2450,17 +2451,26 @@ namespace SuperSpeedNote
             if (quitFull) FinishQuit(); else EnterStandby();
         }
 
+        // An icon whose program is gone stays in the tray until the mouse passes over it: taken away on every way out
+        static NotifyIcon trayNow;
+        public static void DropTray()
+        {
+            NotifyIcon t = trayNow;
+            trayNow = null;
+            if (t != null) try { t.Visible = false; t.Dispose(); } catch (Exception) { }
+        }
+
         bool restartAfter;
         void FinishQuit()
         {
             if (finished) return;
             finished = true;
+            DropTray();                                         // first: ended from outside while saving, its icon would stay behind
             SaveBounds();
             saver.Flush(4000);
             if (outerDirty && !restartAfter) { outerDirty = false; try { Task.Run(() => OuterBackup.Sync()).Wait(8000); } catch { } }   // the last changes too
             if (restartAfter) { try { Process.Start(Application.ExecutablePath, "--restart"); } catch (Exception ex) { Program.Log(ex); } }
             foreach (int id in hotkeys.Keys) Native.UnregisterHotKey(Handle, id);
-            if (tray != null) { tray.Visible = false; tray.Dispose(); }
             if (ctl != null) { try { ctl.Close(); } catch { } }
             Application.Exit();
         }
@@ -2486,7 +2496,7 @@ namespace SuperSpeedNote
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             base.OnFormClosed(e);
-            if (tray != null) tray.Visible = false;
+            DropTray();
             Application.ExitThread();
         }
 

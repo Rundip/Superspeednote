@@ -58,7 +58,7 @@ if ($running) {
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
 '@
     [SSN.W]::PostMessage([IntPtr]0xFFFF, [SSN.W]::RegisterWindowMessage('SuperSpeedNote.Quit'), [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-    $running | ForEach-Object { $_.WaitForExit(5000) | Out-Null }
+    $running | ForEach-Object { $_.WaitForExit(15000) | Out-Null }
     $still = AppProcs
     if ($still) {
         $still | ForEach-Object { $_.CloseMainWindow() | Out-Null }

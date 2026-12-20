@@ -16,7 +16,7 @@ if ($running) {
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
 '@
     [SSN.W]::PostMessage([IntPtr]0xFFFF, [SSN.W]::RegisterWindowMessage('SuperSpeedNote.Quit'), [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-    $running | ForEach-Object { $_.WaitForExit(5000) | Out-Null }
+    $running | ForEach-Object { $_.WaitForExit(15000) | Out-Null }
     $still = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'SuperSpeedNote*' -and $_.ProcessName -ne 'SuperSpeedNoteStartup' }
     if ($still) { $still | ForEach-Object { $_.CloseMainWindow() | Out-Null }; Start-Sleep -Seconds 2; $still | Stop-Process -Force }
 }

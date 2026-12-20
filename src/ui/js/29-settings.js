@@ -15,7 +15,27 @@ function applyZoom() {
   const z = $('#stZoom'); z.textContent = zoomPct() + '%'; z.hidden = zoomPct() === 100;
   posOvSoon();
 }
-function applyFont() { document.documentElement.style.setProperty('--ef', (FONTS[st.font] || FONTS.ui)[1]); }
+// Nanum Square lists all 11,172 Hangul syllables but draws only 2,479 of them; the rest are blanks (not missing, so the
+// browser doesn't look in the next font). Typing 하자 passes through 핮: the syllable vanished and came back, a blink.
+// This face, in front of it, holds just those blanks, from Nanum Gothic made as wide (or Malgun Gothic).
+let squareFilled = false;
+function fillSquare() {
+  if (squareFilled) return; squareFilled = true;
+  const two = new Uint8Array(25 * 94 * 2); let i = 0;    // the everyday 2,350 (KS X 1001), which it does draw
+  for (let a = 0xB0; a <= 0xC8; a++) for (let b = 0xA1; b <= 0xFE; b++) { two[i++] = a; two[i++] = b; }
+  const has = new Set(new TextDecoder('euc-kr').decode(two) + '괞굥궴긜꺆꺍꺠꾤꾺꿹꿿끨뉌뉍뉑댤댬댱됀됏됑됬됭땨떄떙똠뙝뜛뜽띡랼롹뢀뢔먄뭥믜벩봣봥봵뵹붹뷁뺭뺴뻵뽜뽱뾸쀍쁌샾셂숖쉅쉟슌슙슠쌰쌸썌썻쎕쎙쎵쎼쏼쑐쑝쒝쓍쓔쓘씡앜앻왤왴웟웱윾읃읎읶잌쟙좐죨줵줸쥥즁즤즨쨜쨰쬬쯥쳡쵝췍췝췟츕캌캮캴컄켘쿜쿽큮큿킄퉷풰핱핳햏햝헳헿홤횽훃훕');
+  const gaps = []; let from = 0;
+  for (let c = 0xAC00; c <= 0xD7A4; c++) {
+    const gap = c < 0xD7A4 && !has.has(String.fromCharCode(c));
+    if (gap && !from) from = c;
+    else if (!gap && from) { gaps.push('U+' + from.toString(16) + '-' + (c - 1).toString(16)); from = 0; }
+  }
+  const face = (w, src) => `@font-face{font-family:"SSN Square Fill";font-weight:${w};size-adjust:96.8%;src:${src.map(n => `local("${n}")`).join(',')};unicode-range:${gaps.join(',')}}`;
+  const el = document.createElement('style');
+  el.textContent = face('100 500', ['NanumGothic', '나눔고딕', 'Malgun Gothic', '맑은 고딕']) + face('600 900', ['NanumGothicBold', '나눔고딕 Bold', 'Malgun Gothic Bold', '맑은 고딕 Bold']);
+  document.head.append(el);
+}
+function applyFont() { if (st.font === 'square') requestIdleCallback(fillSquare, { timeout: 500 }); document.documentElement.style.setProperty('--ef', (FONTS[st.font] || FONTS.ui)[1]); }
 function zoom(d) { st.fontSize = 15 * ZOOMS[d === 0 ? 3 : clamp(zoomIdx() + d, 0, ZOOMS.length - 1)] / 100; applyZoom(); saveStateSoon(); }
 function setTheme(t) { st.theme = t; applyTheme(); host.send('theme', t); saveStateSoon(); }
 function setOnTop(on) {
