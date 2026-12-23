@@ -159,8 +159,6 @@ body[data-view=editor] #editorView{display:flex}
 }
 #board .card.sel .c-idx{background:var(--sel-chip);border-color:transparent;color:#fff}
 
-/* drag-and-drop insertion marks still win over the selection */
-
 /* Windows high contrast drops box-shadows: keep the selection visible with a system-colour outline */
 @media (forced-colors:active){
   #board .card.sel{outline:3px solid Highlight;outline-offset:2px}
@@ -203,17 +201,10 @@ body[data-view=editor] #editorView{display:flex}
 .card.new:hover{border-color:var(--accent);box-shadow:var(--sh-1)}
 .card.new:hover .plus{transform:scale(1.08)}
 .card.dragging{opacity:.35}
-/* where a dragged note will land: a bar in the gap between cards (board) or rows (list), with round ends */
-#dropMark{position:fixed;left:0;top:0;opacity:0;pointer-events:none;z-index:60;border-radius:999px;--dm:var(--accent);
-  background:linear-gradient(var(--dm-dir,180deg),color-mix(in srgb,var(--dm) 0%,transparent),var(--dm) 22%,var(--dm) 78%,color-mix(in srgb,var(--dm) 0%,transparent));
-  box-shadow:0 0 12px color-mix(in srgb,var(--dm) 38%,transparent);transform:scale(.6);
-  transition:opacity .14s ease,transform .18s cubic-bezier(.2,.9,.3,1.2),left .1s ease-out,top .1s ease-out,width .1s ease-out,height .1s ease-out}
-#dropMark.v,#dropMark.h{opacity:1;transform:none}
-#dropMark.h{--dm-dir:90deg}
-#dropMark.snap{transition:opacity .14s ease,transform .18s cubic-bezier(.2,.9,.3,1.2)}   /* first shown: appears where it is, doesn't fly in */
-#dropMark.h::before{content:'';position:absolute;left:-3px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--dm);box-shadow:0 0 0 2px color-mix(in srgb,var(--dm) 25%,transparent)}
-#dropMark.v{--dm:#fff;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 75%,transparent),0 0 14px 2px color-mix(in srgb,var(--accent) 55%,transparent)}   /* on the board's blue band: a lit white line */
-#dropMark.h{--dm:#8fb4ff}   /* the list is on the navy sidebar: a lighter blue reads there */
+/* a note being moved slides to the place it would take, the others step aside. It is solid and slightly raised, so the
+   notes passing under it don't show through; no line, no glow */
+.grid .card.held{z-index:2;box-shadow:var(--sh-2)}
+#sbList .sb-item.held{z-index:2;background:#2b4680;box-shadow:0 8px 18px -8px rgba(3,9,28,.7)}
 .empty{grid-column:1/-1;padding:48px;text-align:center;color:rgba(225,234,255,.85)}
 .empty.zero{order:-1;padding:6px 2px 2px;text-align:left}   /* no notes at all: a heading above the new-note card */
 .empty b{display:block;font-size:15px;font-weight:700}
@@ -756,7 +747,8 @@ body.maxed:not(.quick) .rz,body.web .rz{display:none}
   --sh-2:0 2px 6px rgba(0,0,0,.35),0 20px 44px -14px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);
 }
 /* buttons and rows ease into their hover / pressed look instead of snapping */
-.tbtn,.wc,.tb,.hbtn,.mit,.sb-item,.sb-back,.sb-add,.hero-btn,.vseg button,.btn,.hk-chip,.qb-btn,.tbar,.tgrip{transition:background-color .14s ease,color .14s ease,border-color .14s ease,box-shadow .14s ease}
+.tbtn,.wc,.tb,.hbtn,.mit,.sb-back,.sb-add,.hero-btn,.vseg button,.btn,.hk-chip,.qb-btn,.tbar,.tgrip{transition:background-color .14s ease,color .14s ease,border-color .14s ease,box-shadow .14s ease}
+.sb-item{transition:background-color .14s ease,box-shadow .14s ease,transform .18s cubic-bezier(.2,.8,.2,1)}   /* transform: stepping aside for a note being moved */
 .tb:active,.hbtn:active{background:color-mix(in srgb,var(--accent) 10%,var(--hover))}
 .mit:active{background:color-mix(in srgb,var(--accent) 9%,var(--hover))}
 .tbtn:active,.qb-btn:active,.sb-back:active,.sb-add:active{background:rgba(255,255,255,.16)}

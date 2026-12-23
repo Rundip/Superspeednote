@@ -3,9 +3,10 @@
 // cards. With hundreds of notes a full rebuild on every keystroke / return to the board would be felt.
 let boardSig = '';
 const staleCards = new Set();                     // notes edited since their card was drawn
+const boardOrder = list => list.map(n => n.id).join(',') + '|' + MAX_NOTES;
 function renderBoard(force) {
   const list = ordered();
-  const key = list.map(n => n.id).join(',') + '|' + MAX_NOTES;
+  const key = boardOrder(list);
   if (force || key !== boardSig || !grid.firstChild) {
     boardSig = key;
     staleCards.clear();
@@ -22,6 +23,7 @@ function renderBoard(force) {
     staleCards.clear();
   }
   filterBoard();
+  moveAgain();
 }
 function filterBoard() {
   const q = query.trim().toLowerCase(), terms = termsOf(q), kinds = terms.map(kindOf);
@@ -195,39 +197,101 @@ grid.addEventListener('contextmenu', e => {
   }
   setSel(c.dataset.id, false); noteMenu(c.dataset.id, e.clientX, e.clientY);
 });
-let dragId = null, dropAt = null, dragTold = 0;   // dropAt: { id, after } - exactly where the line is shown
+let dragId = null, dragTold = 0;                  // dragId: the card being moved on the board
 // Dragging a note out of the app (the desktop, a folder, a mail): a file named after the note (Settings › 데이터
 // picks HTML or text), made and dragged by the shell, with the note's text for programs that take text.
-let noteDrag = 0, dragSrc = null, sbDrag = null, sbDrop = null, pinTold = 0;
+let noteDrag = 0, dragSrc = null, sbDrag = null, pinTold = 0;
 // a note being dragged: in the app the shell's own file drag (it carries a file, so it is told apart by this flag),
 // in a browser the page's drag (its own type)
 const isNoteDrag = e => (HOST && !!noteDrag) || (!!e.dataTransfer && Array.from(e.dataTransfer.types).includes('text/x-ssn'));
 // a click means no drag is going on (in case the shell's "ended" never came)
 document.addEventListener('mousedown', () => { if (HOST && noteDrag && now() - noteDrag > 400) dragDone(); }, true);
 function dragDone() {
-  noteDrag = 0; dragId = null; dropAt = null; dragSrc = null; sbDrag = null; sbDrop = null; hideDropMark();
-  $$('.card', grid).forEach(c => c.classList.remove('dragging', 'drop-l', 'drop-r'));
+  noteDrag = 0; dragId = null; dragSrc = null; sbDrag = null; moveEnd();
+  $$('.card.dragging', grid).forEach(c => c.classList.remove('dragging'));
 }
-// where a dragged note will land: a bar in the gap before / after the card (vertical) or list row (horizontal)
-const dropMark = document.createElement('div');
-dropMark.id = 'dropMark';
-document.body.appendChild(dropMark);
-function showDropMark(el, after, vertical) {
-  const r = el.getBoundingClientRect(), m = dropMark.style, kind = vertical ? 'v' : 'h';
-  const fresh = !dropMark.classList.contains(kind);   // just appearing (or switching board <-> list): no gliding in
-  if (fresh) { dropMark.className = 'snap'; void dropMark.offsetWidth; }
-  if (vertical) {
-    const gap = parseFloat(getComputedStyle(grid).columnGap) || 16;
-    Object.assign(m, { left: ((after ? r.right + gap / 2 : r.left - gap / 2) - 2) + 'px', top: (r.top + 8) + 'px', width: '4px', height: Math.max(0, r.height - 16) + 'px' });
-  } else {                                        // midway between this row and the one before / after it
-    const nb = after ? el.nextElementSibling : el.previousElementSibling, q = nb && nb.getBoundingClientRect();
-    const y = after ? (q ? (r.bottom + q.top) / 2 : r.bottom + 3) : (q ? (q.bottom + r.top) / 2 : r.top - 3);
-    Object.assign(m, { left: (r.left + 14) + 'px', top: (y - 1.5) + 'px', width: Math.max(0, r.width - 26) + 'px', height: '3px' });
+// A note being moved (board or list) goes to the place it would take and the notes in between step aside: what you
+// see is the order you get. Only transforms change, and only on notes whose place changed - nothing is laid out anew
+// while the mouse moves. The places are those before the move, so a note sliding under the mouse can't change the answer.
+let mv = null;                                    // { box, id, els, ids, at: each one's place, w, h, from, to, t: last moved } - the notes that aren't pinned
+function moveStart(box, id) {
+  const free = new Set(), els = [], ids = [];
+  for (const n of S.notes) if (!n.pinned) free.add(n.id);
+  for (const el of box.children) { const k = el.getAttribute('data-id'); if (free.has(k)) { els.push(el); ids.push(k); } }
+  const from = ids.indexOf(id);
+  mv = null;
+  if (from < 0) return;
+  const own = els[0].offsetParent === box, x0 = own ? 0 : box.offsetLeft + box.clientLeft, y0 = own ? 0 : box.offsetTop + box.clientTop;
+  const w = els[from].offsetWidth, h = els[from].offsetHeight;   // all alike
+  mv = { box, id, els, ids, from, to: from, t: 0, w, h, at: els.map(el => ({ x: el.offsetLeft - x0, y: el.offsetTop - y0 })) };
+  els[from].classList.add('held');
+}
+function moveTo(to) {
+  const s = mv;
+  if (!s || to === s.to) return;
+  const a = Math.min(s.from, s.to, to), b = Math.max(s.from, s.to, to);
+  s.to = to; s.t = performance.now();
+  for (let i = a; i <= b; i++) {
+    const k = i === s.from ? to : i > s.from && i <= to ? i - 1 : i < s.from && i >= to ? i + 1 : i, o = s.at[i], q = s.at[k];
+    s.els[i].style.transform = k === i ? '' : `translate(${q.x - o.x}px,${q.y - o.y}px)`;
   }
-  dropMark.className = kind + (fresh ? ' snap' : '');
-  if (fresh) requestAnimationFrame(() => dropMark.classList.remove('snap'));
 }
-function hideDropMark() { dropMark.className = ''; }
+// the mouse is over the board / list: the nearest place. Over a pinned note there is none - the note goes back
+function moveOver(e) {
+  const s = mv, c = e.target.closest('.card[data-id],.sb-item');
+  if (!s) return;
+  if (c && !s.ids.includes(c.dataset.id)) { e.dataTransfer.dropEffect = 'none'; moveTo(s.from); return; }
+  e.dataTransfer.dropEffect = 'move';
+  const r = s.box.getBoundingClientRect(), x = e.clientX - r.left - s.box.clientLeft + s.box.scrollLeft, y = e.clientY - r.top - s.box.clientTop + s.box.scrollTop;
+  let best = s.from, d = Infinity;
+  s.at.forEach((q, i) => {
+    const dx = Math.max(q.x - x, 0, x - q.x - s.w), dy = Math.max(q.y - y, 0, y - q.y - s.h), m = dx * dx + dy * dy;
+    if (m < d) { d = m; best = i; }
+  });
+  moveTo(best);
+}
+// drawn anew during a move (an edit being saved): the same picture on the new cards / rows
+function moveAgain() {
+  const s = mv;
+  if (!s) return;
+  moveStart(s.box, s.id);
+  if (mv) moveTo(Math.min(s.to, mv.els.length - 1));
+}
+// let go elsewhere, or Esc: whatever stepped aside slides back (after a drop the new order is drawn instead)
+function moveEnd() {
+  const s = mv;
+  if (!s) return;
+  moveTo(s.from);
+  mv = null;
+  s.els[s.from].classList.remove('held');
+}
+// dropped: the moved card / row takes its new place among the others - the rest stay as they are, nothing is built
+// anew (with hundreds of notes that was the slow part). after() brings the numbers and marks up to date
+function moveDrop(after) {
+  const s = mv;
+  if (!s || s.to === s.from) { dragDone(); return; }
+  const { box, id, els, ids, from, to } = s, a = Math.min(from, to), b = Math.max(from, to), was = [], el = els[from];
+  // a quick drop catches notes still on their way: where they are now, to go on from there
+  if (performance.now() - s.t < 200 && !matchMedia('(prefers-reduced-motion:reduce)').matches) for (let i = a; i <= b; i++) {
+    const r = els[i].getBoundingClientRect();
+    if (r.bottom > 0 && r.top < innerHeight) was.push([ids[i], r]);
+  }
+  mv = null;
+  dragDone();
+  const [m] = S.notes.splice(S.notes.findIndex(n => n.id === id), 1);
+  S.notes.splice(S.notes.findIndex(n => n.id === ids[to]) + (to > from ? 1 : 0), 0, m);
+  saveStateSoon();
+  for (let i = a; i <= b; i++) { els[i].style.transition = 'none'; els[i].style.transform = ''; }
+  box.insertBefore(el, to > from ? els[to].nextSibling : els[to]);
+  after();
+  void box.offsetWidth;                            // in place at once, without sliding there
+  for (let i = a; i <= b; i++) els[i].style.transition = '';
+  for (const [k, r] of was) {
+    const c = box.querySelector(`[data-id="${k}"]`), q = c && c.getBoundingClientRect();
+    if (q && Math.abs(r.left - q.left) + Math.abs(r.top - q.top) > 1) c.animate([{ transform: `translate(${r.left - q.left}px,${r.top - q.top}px)` }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  $$('.held', box).forEach(c => c.classList.remove('held'));   // the raised look eases off
+}
 // pinned notes keep their name order: dragging one shows it can't go elsewhere (it still drags out of the app)
 function pinnedTold(over) {
   const n = noteById(dragSrc);
@@ -274,7 +338,7 @@ grid.addEventListener('dragstart', e => {
   e.dataTransfer.effectAllowed = 'copyMove';
   keepPick = null;                                // a drag, not a click: the selection stays as it is
   if (dragNoteOut(e, c.dataset.id, multi) > 1) dragId = null;   // several out at once: no reordering by it
-  c.classList.add('dragging');
+  if (dragId) moveStart(grid, dragId); else c.classList.add('dragging');   // no moving it here: it only fades, on its way out
 });
 grid.addEventListener('dragend', () => { dragDone(); boardSearch.focus({ preventScroll: true }); });
 // a note dragged over a text field (the title, a search box, the open note) must not drop its text in there
@@ -289,33 +353,20 @@ grid.addEventListener('dragover', e => {
     return;
   }
   e.preventDefault();
-  let c = e.target.closest('.card[data-id]');
-  // in the gap between cards: the card beside it, else the one above
-  if (!c && e.target === grid) for (const [dx, dy] of [[-12, 0], [12, 0], [0, -12]]) { const x = document.elementFromPoint(e.clientX + dx, e.clientY + dy); if ((c = x && x.closest('.card[data-id]'))) break; }
-  const from = noteById(dragId), to = c && noteById(c.dataset.id);
-  const across = to && !!to.pinned !== !!from.pinned;   // pinned cards stay in front: no line where a card can't land
-  e.dataTransfer.dropEffect = across ? 'none' : 'move';
-  $$('.drop-l,.drop-r', grid).forEach(x => x.classList.remove('drop-l', 'drop-r'));
-  dropAt = null;
-  if (!to || across || to.id === dragId) { hideDropMark(); return; }
-  const r = c.getBoundingClientRect();
-  dropAt = { id: to.id, after: e.clientX >= r.left + r.width / 2 };
-  c.classList.add(dropAt.after ? 'drop-r' : 'drop-l');
-  showDropMark(c, dropAt.after, true);
+  moveOver(e);
 });
-grid.addEventListener('dragleave', e => { if (!grid.contains(e.relatedTarget)) { dropAt = null; hideDropMark(); $$('.drop-l,.drop-r', grid).forEach(x => x.classList.remove('drop-l', 'drop-r')); } });
+// entering a card counts as over it: cards slide under a mouse that holds still, and a drop just then was refused
+grid.addEventListener('dragenter', e => { if (dragId) { e.preventDefault(); moveOver(e); } });
+grid.addEventListener('dragleave', e => { if (mv && !grid.contains(e.relatedTarget)) moveTo(mv.from); });
 grid.addEventListener('drop', e => {
   if (!dragId) return;
   e.preventDefault();
-  const at = dropAt;
-  if (!at) return;
-  const [m] = S.notes.splice(S.notes.findIndex(n => n.id === dragId), 1);
-  let to = S.notes.findIndex(n => n.id === at.id);
-  if (at.after) to++;
-  S.notes.splice(to, 0, m);
-  dragDone();                                      // before the cards are redrawn: dragend lands on the old card
-  saveStateSoon();
-  renderBoard();
+  moveDrop(() => {                                 // only the cards numbered 1 ~ 9 (Ctrl+1 ~ 9), before or now, are drawn again
+    const list = ordered();
+    boardSig = boardOrder(list);
+    list.slice(0, 10).forEach(n => staleCards.add(n.id));
+    renderBoard();
+  });
   boardSearch.focus({ preventScroll: true });
 });
 // The search box is where the keyboard rests on the board: Windows' Korean IME only composes in an editable

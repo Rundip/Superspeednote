@@ -25,6 +25,7 @@ function renderSidebar(force) {
     }
     staleRows.clear();
   }
+  moveAgain();
   // the open note's row comes into view when a note is opened, not whenever the list is drawn: you may have scrolled
   const on = sbList.querySelector('.on');
   if (on && cur !== sbShown && sbList.clientHeight) { sbShown = cur; on.scrollIntoView({ block: 'nearest' }); }
@@ -118,35 +119,21 @@ sbList.addEventListener('dragstart', e => {
   const many = dragNoteOut(e, it.dataset.id, sbMulti) > 1;
   const n = noteById(it.dataset.id);
   sbDrag = n && !n.pinned && !many ? n.id : null;          // the list reorders like the board (pinned notes keep their name order)
+  if (sbDrag) moveStart(sbList, sbDrag);
 });
 sbList.addEventListener('dragend', dragDone);
 sbList.addEventListener('dragover', e => {
   if (!noteDrag) return;
-  const it = e.target.closest('.sb-item');
-  if (!sbDrag) { pinnedTold(it); return; }
+  if (!sbDrag) { pinnedTold(e.target.closest('.sb-item')); return; }
   e.preventDefault();
-  const from = noteById(sbDrag), to = it && noteById(it.dataset.id);
-  const across = to && !!to.pinned !== !!from.pinned;   // pinned notes stay on top
-  e.dataTransfer.dropEffect = across ? 'none' : 'move';
-  sbDrop = null;
-  if (!to || across || to.id === sbDrag) { hideDropMark(); return; }
-  const r = it.getBoundingClientRect();
-  sbDrop = { id: to.id, after: e.clientY >= r.top + r.height / 2 };
-  showDropMark(it, sbDrop.after, false);
+  moveOver(e);
 });
-sbList.addEventListener('dragleave', e => { if (!sbList.contains(e.relatedTarget)) { sbDrop = null; hideDropMark(); } });
+sbList.addEventListener('dragenter', e => { if (noteDrag && sbDrag) { e.preventDefault(); moveOver(e); } });   // (as on the board)
+sbList.addEventListener('dragleave', e => { if (mv && !sbList.contains(e.relatedTarget)) moveTo(mv.from); });
 sbList.addEventListener('drop', e => {
   if (!sbDrag) return;
   e.preventDefault();
-  const at = sbDrop, id = sbDrag;
-  dragDone();
-  if (!at) return;
-  const [m] = S.notes.splice(S.notes.findIndex(n => n.id === id), 1);
-  let to = S.notes.findIndex(n => n.id === at.id);
-  if (at.after) to++;
-  S.notes.splice(to, 0, m);
-  saveStateSoon();
-  renderSidebar(true); markSb();
+  moveDrop(() => { sbSig = ordered().map(n => n.id).join(','); markSb(); });
 });
 sbList.addEventListener('contextmenu', e => {
   e.preventDefault();
