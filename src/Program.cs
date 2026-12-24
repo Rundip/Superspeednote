@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.21";
+        public const string Version = "1.8.22";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -1108,22 +1108,56 @@ namespace SuperSpeedNote
                     t.Tick += (s, e) => { t.Stop(); t.Dispose(); if (holdWeb && popWanted && webIn == pop) AttachPop(); };
                     t.Start();
                 }
-                // The page is in the quick memo: the memo stays where it is, showing its picture, while the search window
-                // has the page (it used to vanish and come back). Without a picture of it: hidden meanwhile, as before.
+                // The page is in the quick memo: the memo stays where it is with its text, showing its picture, while the
+                // search window has the page.
                 quickHeld = false;
-                if (webIn == quick && quick != null && quick.Visible && ctl != null)
+                if (webIn != quick || quick == null || !quick.Visible || ctl == null) { Post("palette", popFromQuick ? "popq" : "pop"); return; }
+                MemoThen(pic =>
                 {
-                    // (an empty memo's capture looks blank and isn't taken: its plain look, which is what it shows)
-                    Bitmap pic = WindowPicture(quick.ClientSize, quick.Handle);
-                    ShowVeil(quick, ref quickVeil, pic);
-                    quickHeld = quickVeil != null && Native.IsWindowVisible(quickVeil.Handle);
+                    if (!popWanted) { if (pic != null && (quickVeil == null || quickVeil.Pic != pic)) pic.Dispose(); return; }   // closed meanwhile
+                    if (webIn == quick && quick.Visible)
+                    {
+                        ShowVeil(quick, ref quickVeil, pic);
+                        quickHeld = quickVeil != null && Native.IsWindowVisible(quickVeil.Handle);
+                        Native.SetWindowPos(pop.Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x1 /*NOSIZE*/ | 0x2 /*NOMOVE*/ | 0x10 /*NOACTIVATE*/);   // the search window over it
+                    }
                     if (pic != null && (quickVeil == null || quickVeil.Pic != pic)) pic.Dispose();
-                    Native.SetWindowPos(pop.Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x1 /*NOSIZE*/ | 0x2 /*NOMOVE*/ | 0x10 /*NOACTIVATE*/);   // the search window over it
-                }
-                Post("palette", popFromQuick ? "popq" : "pop");
+                    Post("palette", popFromQuick ? "popq" : "pop");
+                });
             });
-            HoldKeys(PopHasKeys, 500);
+            HoldKeys(PopHasKeys, 800);
         }
+
+        // The quick memo's picture, as it is on screen now, then then(it): from the window, or where that misses the page
+        // (some PCs) from the page itself, which takes a moment (null: neither).
+        async void MemoThen(Action<Bitmap> then)
+        {
+            int seq = stillSeq;                         // (asked again meanwhile: that press carries on)
+            Size cs = quick.ClientSize;
+            Bitmap pic = null;
+            // opened again while the page is still on its way back under the picture from before: that one still holds
+            // (the page may yet show the search box)
+            Bitmap shown = quickVeil != null ? quickVeil.Pic : null;
+            Color plain = quickVeil != null ? quickVeil.Tint : Color.Empty;   // (its plain look has a colour, a picture none)
+            if (shown != null && plain.IsEmpty && shown.Size == cs && Native.IsWindowVisible(quickVeil.Handle)) pic = shown;
+            if (pic == null) pic = WindowPicture(cs, quick);
+            if (pic == null)
+            {
+                Bitmap got = await PagePicture(cs);
+                if (seq != stillSeq) { if (got != null) got.Dispose(); return; }
+                if (got != null && webIn == quick && quick.ClientSize == cs && MemoIn(got))
+                {
+                    pic = got; got = null;
+                    if (!toldMemo) { toldMemo = true; Program.Log(new Exception("memo capture missed the page: the page's own picture is used")); }
+                }
+                if (got != null) got.Dispose();
+            }
+            try { then(pic); } catch (Exception ex) { Program.Log(ex); }
+        }
+        bool toldMemo;
+        // Its bar is in the picture, so the page is. (Looking only for "all one colour" threw away the picture of any memo
+        // of a few lines - nearly all paper - and the memo on screen turned into an empty one.)
+        bool MemoIn(Bitmap b) { return quick.ShowsPage(b) || !LooksBare(b); }
         bool PopHasKeys() { return !popWanted || (popShown && !holdWeb && pageHasKeys); }
 
         // From the moment a search window / memo takes the foreground until the page in it has the keyboard, a key pressed
@@ -1337,7 +1371,7 @@ namespace SuperSpeedNote
         }
         void DropStill() { if (still != null) { still.Dispose(); still = null; } }
         // the window capture: null when it missed the page (no picture beats a wrong one)
-        Bitmap WindowPicture(Size cs, IntPtr of = default(IntPtr))   // of: another of our windows (the quick memo)
+        Bitmap WindowPicture(Size cs, QuickForm memo = null)   // memo: of the quick memo, not the app window
         {
             if (cs.Width < 2 || cs.Height < 2) return null;
             Bitmap b = null;
@@ -1348,10 +1382,10 @@ namespace SuperSpeedNote
                 using (Graphics g = Graphics.FromImage(b))
                 {
                     IntPtr hdc = g.GetHdc();
-                    try { ok = Native.PrintWindow(of != IntPtr.Zero ? of : Handle, hdc, 3 /*PW_CLIENTONLY | PW_RENDERFULLCONTENT: the page too*/); }
+                    try { ok = Native.PrintWindow(memo != null ? memo.Handle : Handle, hdc, 3 /*PW_CLIENTONLY | PW_RENDERFULLCONTENT: the page too*/); }
                     finally { g.ReleaseHdc(hdc); }
                 }
-                if (ok && !LooksBare(b)) { Bitmap good = b; b = null; return good; }
+                if (ok && (memo != null ? MemoIn(b) : !LooksBare(b))) { Bitmap good = b; b = null; return good; }
             }
             catch (Exception ex) { Program.Log(ex); }
             finally { if (b != null) b.Dispose(); }
@@ -4520,6 +4554,28 @@ namespace SuperSpeedNote
                 e.Graphics.DrawString("빠른 메모 준비 중…", f, b, ClientRectangle, sf);
             }
         }
+
+        // Is this picture of the window one with the page in it? Its bar is (the bare window has only the paper's colour):
+        // looked for along the bar's upper edge, where neither its text nor its buttons reach.
+        public bool ShowsPage(Bitmap b)
+        {
+            int h = Math.Max(4, (int)Math.Round(34 * Scale96)), y = Math.Max(1, (int)(2 * Scale96)), hit = 0;
+            if (b.Width < 40 || b.Height <= h) return false;
+            using (var bar = new Bitmap(b.Width, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(bar)) DrawLook(g, new Size(b.Width, h));
+                foreach (int at in new[] { 10, 30, 50, 70, 90 })
+                {
+                    int x = b.Width * at / 100;
+                    Color c = b.GetPixel(x, y);
+                    int off = Off(c, bar.GetPixel(x, y));
+                    if (c.R + c.G + c.B > 0 && off <= 60 && off < Off(c, BackColor)) hit++;   // the bar's colour there, and not the paper's (close in the dark theme)
+                }
+            }
+            return hit >= 4;
+        }
+
+        static int Off(Color a, Color b) { return Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B); }
 
         // It is a memo from its first frame: the page's bar (#quickBar) over the colour of its paper, until the page itself
         // is there a moment later and adds the hint, the buttons and the caret.
