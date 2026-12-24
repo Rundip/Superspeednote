@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.30";
+        public const string Version = "1.8.31";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -4534,7 +4534,7 @@ namespace SuperSpeedNote
         // The shadow of a cut window: the class's own (CS_DROPSHADOW), which follows the round shape. DWM's would be drawn
         // for the square one - forced on (DWMWA_NCRENDERING_POLICY) it leaves white angles outside the four corners.
         // For the small windows only: Windows makes it anew at every size, 11 ms at the app window's (3 -> 15 ms a step while
-        // it is stretched). The app window has none while it is round; its lit edge (style.css) sets it off.
+        // it is stretched). The app window has none while it is round; the fine line along its edge (style.css) sets it off.
         public static int Shadow { get { return Cut ? 0x20000 : 0; } }
 
         public static bool AtEdges(Rectangle b, Rectangle wa)   // against two edges of the screen or more: snapped, stretched

@@ -639,9 +639,6 @@ body.quick #toasts{left:12px;right:12px;bottom:14px}   /* no status bar to stay 
 /* Windows 10 cuts these windows to rounded corners (Corners in Program.cs, the same 8 px): a fine line along the cut */
 body.edge.quick::after,body.edge.pal-pop::after,body.edge.round::after{content:'';position:fixed;inset:0;z-index:210;border:1px solid rgba(16,26,48,.2);border-top-color:transparent;border-radius:8px;pointer-events:none}
 [data-theme=dark].edge.quick::after,[data-theme=dark].edge.pal-pop::after,[data-theme=dark].edge.round::after{border-color:rgba(255,255,255,.13)}
-/* the window you are in: a thin see-through line of the icon's colours inside its edge, fading in and out */
-body.edge.quick::before,body.edge.pal-pop::before,body.edge.round::before{content:'';position:fixed;inset:0;z-index:211;padding:1.5px;border-radius:8px;background:linear-gradient(215deg,rgba(92,192,255,.75),rgba(84,124,255,.38) 45%,rgba(124,84,240,.6));-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:0;transition:opacity .18s ease;pointer-events:none}
-body.edge.act::before{opacity:1}
 /* a note in a window of its own (24b-float): the quick memo's look, its name and colour in the bar - lit in that colour */
 .qb-dot,.qb-btn.top{display:none}
 body.float #quickBar>.i{display:none}
