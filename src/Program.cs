@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.29";
+        public const string Version = "1.8.30";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -443,7 +443,7 @@ namespace SuperSpeedNote
             if (now == cutAs) return;                           // (moved about: nothing to do)
             cutAs = now;
             if (on) Corners.Shape(Handle, cs, s); else Native.SetWindowRgn(Handle, IntPtr.Zero, true);
-            if (on != rounded) { rounded = on; if (on) Corners.Shade(Handle); Post("round", on ? "1" : "0"); }
+            if (on != rounded) { rounded = on; Post("round", on ? "1" : "0"); }
         }
 
         public void Start(bool web)
@@ -611,7 +611,6 @@ namespace SuperSpeedNote
             {
                 inPosChanged = true;
                 try { base.WndProc(ref m); } finally { inPosChanged = false; }
-                Corners.Shown(this, m.LParam);
                 return;
             }
             base.WndProc(ref m);
@@ -4528,27 +4527,15 @@ namespace SuperSpeedNote
 
         public static void Ask(IntPtr h)          // once, when the window is made
         {
-            int v = 2;                            // DWMWCP_ROUND, and DWMNCRP_ENABLED below
+            int v = 2;                            // DWMWCP_ROUND
             try { Native.DwmSetWindowAttribute(h, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, ref v, 4); } catch { }
-            if (Cut) try { Native.DwmSetWindowAttribute(h, 2 /*DWMWA_NCRENDERING_POLICY: a cut window keeps its shadow, see Shade*/, ref v, 4); } catch { }
         }
 
-        // Windows 10 drops the shadow of a cut window whenever it is shown, restored, cut anew or put before or behind another, and gives it back when
-        // the policy changes to "enabled" - asking for what is set already does nothing, so off and on again (0.05 ms)
-        public static void Shade(IntPtr h)
-        {
-            if (!Cut) return;
-            int off = 0, on = 2;
-            try { Native.DwmSetWindowAttribute(h, 2, ref off, 4); Native.DwmSetWindowAttribute(h, 2, ref on, 4); } catch { }
-        }
-
-        public static void Shown(Form f, IntPtr windowPos)   // from WM_WINDOWPOSCHANGED. Right then is too early: just after it
-        {
-            if (!Cut || windowPos == IntPtr.Zero) return;
-            int flags = Marshal.ReadInt32(windowPos, IntPtr.Size * 2 + 16);
-            if ((flags & 0x8040 /*SWP_SHOWWINDOW, or minimized / restored*/) == 0 && (flags & 4 /*NOZORDER*/) != 0) return;   // only moved or sized: it stays
-            try { f.BeginInvoke(new Action(() => { if (!f.IsDisposed && f.IsHandleCreated) Shade(f.Handle); })); } catch { }
-        }
+        // The shadow of a cut window: the class's own (CS_DROPSHADOW), which follows the round shape. DWM's would be drawn
+        // for the square one - forced on (DWMWA_NCRENDERING_POLICY) it leaves white angles outside the four corners.
+        // For the small windows only: Windows makes it anew at every size, 11 ms at the app window's (3 -> 15 ms a step while
+        // it is stretched). The app window has none while it is round; its lit edge (style.css) sets it off.
+        public static int Shadow { get { return Cut ? 0x20000 : 0; } }
 
         public static bool AtEdges(Rectangle b, Rectangle wa)   // against two edges of the screen or more: snapped, stretched
         {
@@ -4722,6 +4709,7 @@ namespace SuperSpeedNote
             get
             {
                 CreateParams cp = base.CreateParams;
+                cp.ClassStyle |= Corners.Shadow;
                 cp.ExStyle |= 0x80;               // WS_EX_TOOLWINDOW: no taskbar button, not in Alt+Tab
                 return cp;
             }
@@ -4755,7 +4743,6 @@ namespace SuperSpeedNote
             {
                 inPosChanged = true;
                 try { base.WndProc(ref m); } finally { inPosChanged = false; }
-                Corners.Shown(this, m.LParam);
                 return;
             }
             base.WndProc(ref m);
@@ -4870,6 +4857,7 @@ namespace SuperSpeedNote
             get
             {
                 CreateParams cp = base.CreateParams;
+                cp.ClassStyle |= Corners.Shadow;
                 if (OnTop) cp.ExStyle |= 0x8;     // WS_EX_TOPMOST from the start
                 return cp;
             }
@@ -4958,7 +4946,6 @@ namespace SuperSpeedNote
             {
                 inPosChanged = true;
                 try { base.WndProc(ref m); } finally { inPosChanged = false; }
-                Corners.Shown(this, m.LParam);
                 return;
             }
             base.WndProc(ref m);

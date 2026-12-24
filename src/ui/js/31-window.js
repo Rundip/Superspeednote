@@ -20,6 +20,8 @@ $('#wcMax').onclick = () => host.send('max');
 $('#wcClose').onclick = () => { flushAll(); host.send('close'); };
 $('#btnSwitch').onclick = openSwitcher;
 $('#btnTop').onclick = () => { setOnTop(!st.onTop); toast(st.onTop ? '항상 위에 표시를 켰어요' : '항상 위에 표시를 껐어요'); };
+{ const act = () => app.classList.toggle('act', document.hasFocus());   // the window you are in: its edge is lit (style.css)
+  addEventListener('focus', act); addEventListener('blur', act); act(); }
 $('#btnPal').onclick = () => openPalette('key');
 $('#btnTheme').onclick = () => setTheme(st.theme === 'dark' ? 'light' : 'dark');
 $('#btnSettings').onclick = () => openSettings();   // (not the click itself as its tab: neither tab looked chosen)
