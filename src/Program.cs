@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.26";
+        public const string Version = "1.8.27";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -564,7 +564,10 @@ namespace SuperSpeedNote
                     int pad = Native.GetSystemMetricsForDpi(92 /*SM_CXPADDEDBORDER*/, dpi);
                     int fx = Native.GetSystemMetricsForDpi(32 /*SM_CXFRAME*/, dpi) + pad;
                     int fy = Native.GetSystemMetricsForDpi(33 /*SM_CYFRAME*/, dpi) + pad;
-                    p.r0.Left += fx; p.r0.Top += fy; p.r0.Right -= fx; p.r0.Bottom -= fy;
+                    // (and a taskbar that hides itself keeps its sliver of the screen)
+                    Rectangle c = Rectangle.FromLTRB(p.r0.Left + fx, p.r0.Top + fy, p.r0.Right - fx, p.r0.Bottom - fy);
+                    c = Screens.ButHiddenBars(c, Screen.FromRectangle(c).Bounds);
+                    p.r0 = new Native.RECT { Left = c.Left, Top = c.Top, Right = c.Right, Bottom = c.Bottom };
                     Marshal.StructureToPtr(p, m.LParam, false);
                 }
                 m.Result = IntPtr.Zero;
@@ -582,6 +585,8 @@ namespace SuperSpeedNote
                 return;
             }
             if (m.Msg == WM_MOVE && ctl != null) { try { ctl.NotifyParentWindowPositionChanged(); } catch { } }
+            if (m.Msg == 0x001A /*WM_SETTINGCHANGE*/ && m.WParam == (IntPtr)0x2F /*SPI_SETWORKAREA*/ && Native.IsZoomed(Handle))   // the taskbar set to hide itself, or not any more
+                Native.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0037 /*FRAMECHANGED|NOMOVE|NOSIZE|NOZORDER|NOACTIVATE*/);
             if (m.Msg == WM_WINDOWPOSCHANGED)
             {
                 inPosChanged = true;
@@ -847,15 +852,25 @@ namespace SuperSpeedNote
                 if (!IsHandleCreated) return;
                 Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
                 if (r.Width < 200 || r.Height < 150) return;
+                bool max = MaxWhenShown();
                 // maximized, then sent to another screen (Win+Shift+arrow): the place to go back to is still on the first one,
                 // and it would open there next time
                 Rectangle home = Screens.HomeOf(this, r);   // (only moved in while its screen is away: it belongs there still)
                 if (home != r) r = home;
-                else if (WindowState == FormWindowState.Maximized) r = Screens.On(r, Screen.FromHandle(Handle));
+                else if (max && !startMaximized) r = Screens.On(r, Screen.FromHandle(Handle));
                 File.WriteAllText(Path.Combine(Program.LocalDir, "window.txt"),
-                    r.X + "," + r.Y + "," + r.Width + "," + r.Height + "," + (WindowState == FormWindowState.Maximized ? "1" : "0"));
+                    r.X + "," + r.Y + "," + r.Width + "," + r.Height + "," + (max ? "1" : "0"));
             }
             catch { }
+        }
+
+        // Maximized, or it will be when it is shown again: minimized from there, or started in the tray and not opened yet
+        bool MaxWhenShown()
+        {
+            if (startMaximized || WindowState == FormWindowState.Maximized) return true;
+            if (WindowState != FormWindowState.Minimized) return false;
+            var p = new Native.WINDOWPLACEMENT { length = Marshal.SizeOf(typeof(Native.WINDOWPLACEMENT)) };
+            return Native.GetWindowPlacement(Handle, ref p) && (p.flags & 2 /*WPF_RESTORETOMAXIMIZED*/) != 0;
         }
 
         void BeginDrag(int hit)
@@ -917,7 +932,7 @@ namespace SuperSpeedNote
             if (string.IsNullOrEmpty(edge) || Native.IsZoomed(f.Handle) || f.WindowState == FormWindowState.Minimized) return;
             StretchState st = note != null ? note.Stretched : f == this ? stretchMain : stretchQuick;
             Screen scr = Screen.FromHandle(f.Handle);
-            Rectangle b = f.Bounds, wa = scr.WorkingArea;
+            Rectangle b = f.Bounds, wa = Screens.ButHiddenBars(scr.WorkingArea, scr.Bounds);
             if (b != st.Result || scr.DeviceName != st.Screen) Array.Clear(st.On, 0, 4);   // moved / resized since: nothing to put back
             int[] cur = { b.Left, b.Top, b.Right, b.Bottom }, lim = { wa.Left, wa.Top, wa.Right, wa.Bottom };
             bool wide = edge.IndexOfAny(new[] { 'l', 'r' }) >= 0, high = edge.IndexOfAny(new[] { 't', 'b' }) >= 0;
@@ -4303,6 +4318,10 @@ namespace SuperSpeedNote
         [StructLayout(LayoutKind.Sequential)] public struct MARGINS { public int Left, Right, Top, Bottom; }
         [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
         [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+        [StructLayout(LayoutKind.Sequential)] public struct WINDOWPLACEMENT { public int length, flags, showCmd; public POINT min, max; public RECT normal; }
+        [StructLayout(LayoutKind.Sequential)] public struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage, uEdge; public RECT rc; public IntPtr lParam; }
+        [DllImport("user32.dll")] public static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT p);
+        [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA d);
         [StructLayout(LayoutKind.Sequential)] public struct NCCALCSIZE_PARAMS { public RECT r0, r1, r2; public IntPtr pos; }
         [StructLayout(LayoutKind.Sequential)] public struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public POINT pt; }
 
@@ -4437,6 +4456,35 @@ namespace SuperSpeedNote
             Away(f, home);
             if (max) Native.ShowWindow(f.Handle, 3 /*SW_MAXIMIZE*/);
         }
+        // A window over every pixel of a screen counts as full screen (a film, a game): a taskbar that hides itself then stays
+        // away when the pointer goes to its edge. So there the window ends two pixels short - where that bar's sliver is.
+        public static Rectangle ButHiddenBars(Rectangle r, Rectangle screen)
+        {
+            int at = 0;
+            try { at = HiddenBars(screen); } catch { }
+            return at == 0 ? r : Rectangle.FromLTRB(r.Left + (at & 1) * 2, r.Top + (at >> 1 & 1) * 2, r.Right - (at >> 2 & 1) * 2, r.Bottom - (at >> 3 & 1) * 2);
+        }
+        static int HiddenBars(Rectangle screen)                  // 1 left, 2 top, 4 right, 8 bottom
+        {
+            var d = new Native.APPBARDATA { cbSize = Marshal.SizeOf(typeof(Native.APPBARDATA)) };
+            if (((int)Native.SHAppBarMessage(4 /*ABM_GETSTATE*/, ref d) & 1 /*ABS_AUTOHIDE*/) == 0) return 0;
+            int at = BarsAt(screen);
+            if (at != 0) return at;
+            if (Screen.AllScreens.Any(s => BarsAt(s.Bounds) != 0)) return 0;   // they are on other screens
+            // Windows doesn't always say which screen: the edge the taskbar is on, then
+            return Native.SHAppBarMessage(5 /*ABM_GETTASKBARPOS*/, ref d) != IntPtr.Zero && d.uEdge < 4 ? 1 << (int)d.uEdge : 0;
+        }
+        static int BarsAt(Rectangle screen)
+        {
+            int at = 0;
+            for (uint edge = 0; edge < 4; edge++)
+            {
+                var d = new Native.APPBARDATA { cbSize = Marshal.SizeOf(typeof(Native.APPBARDATA)), uEdge = edge, rc = new Native.RECT { Left = screen.Left, Top = screen.Top, Right = screen.Right, Bottom = screen.Bottom } };
+                if (Native.SHAppBarMessage(0xB /*ABM_GETAUTOHIDEBAREX*/, ref d) != IntPtr.Zero) at |= 1 << (int)edge;
+            }
+            return at;
+        }
+
         public static void KeepSoon(Form f) { try { f.BeginInvoke(new Action(() => Keep(f))); } catch { } }   // (once it has settled: a restore is still on its way)
     }
 
