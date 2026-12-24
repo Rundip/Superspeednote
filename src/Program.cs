@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.27";
+        public const string Version = "1.8.29";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -423,7 +423,27 @@ namespace SuperSpeedNote
             base.OnHandleCreated(e);
             var m = new Native.MARGINS { Left = 1, Right = 1, Top = 1, Bottom = 1 };  // keeps the DWM drop shadow
             try { Native.DwmExtendFrameIntoClientArea(Handle, ref m); } catch { }
+            Corners.Ask(Handle);
+            cutAs = "";
+            Round();
             Native.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0027 /*FRAMECHANGED|NOMOVE|NOSIZE|NOZORDER*/ | 0x0010 /*NOACTIVATE*/);
+        }
+
+        // Windows 10: the app window cut to rounded corners like the small ones - but square while it is maximized or lies
+        // against the screen's edges (snapped, stretched), where the corners would show what is behind
+        string cutAs = "";
+        bool rounded;
+        void Round()
+        {
+            if (!Corners.Cut || !IsHandleCreated || WindowState == FormWindowState.Minimized || Native.IsIconic(Handle)) return;
+            Size cs = ClientSize;
+            float s = Corners.Scale(Handle);
+            bool on = !Native.IsZoomed(Handle) && !Corners.AtEdges(Bounds, Screen.FromHandle(Handle).WorkingArea);
+            string now = on ? cs.Width + "x" + cs.Height + "@" + s : "square";
+            if (now == cutAs) return;                           // (moved about: nothing to do)
+            cutAs = now;
+            if (on) Corners.Shape(Handle, cs, s); else Native.SetWindowRgn(Handle, IntPtr.Zero, true);
+            if (on != rounded) { rounded = on; if (on) Corners.Shade(Handle); Post("round", on ? "1" : "0"); }
         }
 
         public void Start(bool web)
@@ -591,6 +611,7 @@ namespace SuperSpeedNote
             {
                 inPosChanged = true;
                 try { base.WndProc(ref m); } finally { inPosChanged = false; }
+                Corners.Shown(this, m.LParam);
                 return;
             }
             base.WndProc(ref m);
@@ -673,11 +694,13 @@ namespace SuperSpeedNote
             UpdateWebVisibility();
             bool max = WindowState == FormWindowState.Maximized;
             if (max != maxState) { maxState = max; Post("winState", max ? "1" : "0"); }
+            Round();
         }
 
         protected override void OnMove(EventArgs e)
         {
             base.OnMove(e);
+            Round();
             if (Covered) { Rectangle r = RectangleToScreen(ClientRectangle); Native.SetWindowPos(cover.Handle, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, 0x4 /*NOZORDER*/ | 0x10 /*NOACTIVATE*/ | 0x200); }
         }
 
@@ -1303,7 +1326,7 @@ namespace SuperSpeedNote
                 Size cs = f.ClientSize;
                 if (cs.Width < 2 || cs.Height < 2 || !f.Visible) return;
                 if (v == null) v = NewVeil(f);
-                if (f is QuickForm) Corners.Shape(v.Handle, cs, Corners.Scale(f.Handle));   // cut as the memo under it (Windows 10)
+                Corners.Shape(v.Handle, cs, Corners.Scale(f.Handle));   // cut as the window under it (Windows 10)
                 if (pic != null && pic.Size == cs) { if (v.Pic != null && v.Pic != pic) v.Pic.Dispose(); v.Pic = pic; v.Tint = Color.Empty; }
                 else if (v.Pic == null || v.Pic.Size != cs || v.Tint != f.BackColor)
                 {
@@ -1561,6 +1584,7 @@ namespace SuperSpeedNote
                 coverGen++;
                 cover.Pic = still;
                 Rectangle r = RectangleToScreen(ClientRectangle);
+                if (rounded) Corners.Shape(cover.Handle, r.Size, Corners.Scale(Handle)); else if (Corners.Cut) Native.SetWindowRgn(cover.Handle, IntPtr.Zero, false);   // cut as the app window is
                 // right above the app window, not above the program you are in (the app window may be behind it)
                 IntPtr prev = Native.GetWindow(Handle, 3 /*GW_HWNDPREV*/);
                 if (prev == cover.Handle) prev = Native.GetWindow(prev, 3);
@@ -2283,6 +2307,7 @@ namespace SuperSpeedNote
                     After(1000, PrepareQuick);
                     Invalidate();
                     Post("winState", maxState ? "1" : "0");
+                    if (rounded) Post("round", "1");
                     Program.Mark("ready");
                     try
                     {
@@ -3035,6 +3060,7 @@ namespace SuperSpeedNote
             else
             {                                                   // new: beside the pointer, each one a step down from the last
                 Point c = Cursor.Position;
+                if (Visible && WindowState != FormWindowState.Minimized && !Bounds.Contains(c)) c = new Point(Left + Width / 2, Top + Height / 3);   // asked for by its key, the mouse elsewhere (another screen): over the app
                 Rectangle wa = Screen.FromPoint(c).WorkingArea;
                 uint dx = 96, dy = 96;
                 try { Native.GetDpiForMonitor(Native.MonitorFromPoint(new Native.POINT { X = c.X, Y = c.Y }, 2), 0, out dx, out dy); } catch { }
@@ -4504,7 +4530,29 @@ namespace SuperSpeedNote
         {
             int v = 2;                            // DWMWCP_ROUND, and DWMNCRP_ENABLED below
             try { Native.DwmSetWindowAttribute(h, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, ref v, 4); } catch { }
-            if (Cut) try { Native.DwmSetWindowAttribute(h, 2 /*DWMWA_NCRENDERING_POLICY: a cut window keeps its shadow*/, ref v, 4); } catch { }
+            if (Cut) try { Native.DwmSetWindowAttribute(h, 2 /*DWMWA_NCRENDERING_POLICY: a cut window keeps its shadow, see Shade*/, ref v, 4); } catch { }
+        }
+
+        // Windows 10 drops the shadow of a cut window whenever it is shown, restored, cut anew or put before or behind another, and gives it back when
+        // the policy changes to "enabled" - asking for what is set already does nothing, so off and on again (0.05 ms)
+        public static void Shade(IntPtr h)
+        {
+            if (!Cut) return;
+            int off = 0, on = 2;
+            try { Native.DwmSetWindowAttribute(h, 2, ref off, 4); Native.DwmSetWindowAttribute(h, 2, ref on, 4); } catch { }
+        }
+
+        public static void Shown(Form f, IntPtr windowPos)   // from WM_WINDOWPOSCHANGED. Right then is too early: just after it
+        {
+            if (!Cut || windowPos == IntPtr.Zero) return;
+            int flags = Marshal.ReadInt32(windowPos, IntPtr.Size * 2 + 16);
+            if ((flags & 0x8040 /*SWP_SHOWWINDOW, or minimized / restored*/) == 0 && (flags & 4 /*NOZORDER*/) != 0) return;   // only moved or sized: it stays
+            try { f.BeginInvoke(new Action(() => { if (!f.IsDisposed && f.IsHandleCreated) Shade(f.Handle); })); } catch { }
+        }
+
+        public static bool AtEdges(Rectangle b, Rectangle wa)   // against two edges of the screen or more: snapped, stretched
+        {
+            return (b.Left <= wa.Left + 1 ? 1 : 0) + (b.Top <= wa.Top + 1 ? 1 : 0) + (b.Right >= wa.Right - 1 ? 1 : 0) + (b.Bottom >= wa.Bottom - 1 ? 1 : 0) >= 2;
         }
 
         public static float Scale(IntPtr h)       // of the screen the window is on (WinForms' DeviceDpi stays the main screen's)
@@ -4612,9 +4660,15 @@ namespace SuperSpeedNote
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            int round = 2;                        // Windows 11: rounded corners (ignored on 10)
-            try { Native.DwmSetWindowAttribute(Handle, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, ref round, 4); } catch { }
+            Corners.Ask(Handle);                  // rounded: by Windows 11 itself, cut on 10
+            Corners.Shape(Handle, ClientSize, Corners.Scale(Handle));
             Native.NoFade(Handle, true);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (IsHandleCreated) Corners.Shape(Handle, ClientSize, Corners.Scale(Handle));
         }
 
         protected override void WndProc(ref Message m)
@@ -4701,6 +4755,7 @@ namespace SuperSpeedNote
             {
                 inPosChanged = true;
                 try { base.WndProc(ref m); } finally { inPosChanged = false; }
+                Corners.Shown(this, m.LParam);
                 return;
             }
             base.WndProc(ref m);
@@ -4903,6 +4958,7 @@ namespace SuperSpeedNote
             {
                 inPosChanged = true;
                 try { base.WndProc(ref m); } finally { inPosChanged = false; }
+                Corners.Shown(this, m.LParam);
                 return;
             }
             base.WndProc(ref m);

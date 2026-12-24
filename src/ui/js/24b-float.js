@@ -12,7 +12,21 @@ function floatNote(id) {
   if (here) { flushNote(); keepAt(); }            // its last keys and where the caret is: the window opens there
   host.send('float', id, JSON.stringify({ v: 1, notes: [plainNote(n)], settings: st }), here ? editor.innerHTML : bodies[id] || '');
 }
-function onFloats(arg) { floating.clear(); for (const id of arg.split(',')) if (id) floating.add(id); floatSig = ''; floatSync(); }
+// Ctrl+Shift+O: the open note, or the card picked on the board
+function floatPicked() {
+  const id = view === 'editor' ? cur : selId;
+  if (noteById(id)) floatNote(id); else toast('창으로 띄울 메모를 먼저 골라 주세요');
+}
+// the button by the open note's title (its window is open already: it goes there)
+function floatBtn() {
+  const b = $('#hFloat');
+  b.hidden = !CAN_FLOAT;
+  if (!CAN_FLOAT) return;
+  const on = floating.has(cur), k = kl('float');
+  b.classList.toggle('on', on);
+  b.title = (on ? '띄운 창으로 가기' : '창으로 띄우기') + (k ? ` (${k})` : '');
+}
+function onFloats(arg) { floating.clear(); for (const id of arg.split(',')) if (id) floating.add(id); floatSig = ''; floatSync(); floatBtn(); }
 function onFloatOpen(arg) {                       // windows left open last time (or one whose page had to start over)
   for (const id of arg.split(',')) { if (!id) continue; if (noteById(id)) floatNote(id); else host.send('floatGone', id); }
 }

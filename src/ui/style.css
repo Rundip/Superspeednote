@@ -7,9 +7,9 @@
   --sh-1:0 1px 2px rgba(10,22,50,.04),0 6px 20px -8px rgba(10,22,50,.16);
   --sh-2:0 2px 4px rgba(10,22,50,.05),0 20px 44px -16px rgba(10,22,50,.34);
   --sh-pop:0 18px 50px -10px rgba(6,18,48,.30),0 2px 8px rgba(6,18,48,.08);
-  --band:radial-gradient(900px 420px at 88% -140px,rgba(110,155,255,.34),transparent 70%),radial-gradient(760px 420px at -10% 108%,rgba(120,160,245,.22),transparent 70%),linear-gradient(180deg,#0a1532 0%,#0f2356 16%,#22448d 36%,#5f80c4 56%,#a9bde6 76%,#dfe7f6 92%,#f3f6fc 100%);
-  --side:linear-gradient(180deg,#0a1532 0,#10245a 45%,#22428a 80%,#3a5ba0 100%);   /* a little more light toward the bottom */
-  --pane:linear-gradient(180deg,#e9eff9 0,#f4f6fb 220px);
+  --band:radial-gradient(1000px 480px at 92% -130px,rgba(92,176,255,.40),transparent 70%),radial-gradient(900px 620px at -8% 58%,rgba(108,84,240,.32),transparent 70%),linear-gradient(180deg,#0a1532 0%,#11225f 18%,#2342a6 40%,#4d74e4 60%,#92aff9 78%,#d2defe 92%,#eef3ff 100%);   /* navy -> blue -> white, sky from the right and a little violet from the left (the icon's colours) */
+  --side:linear-gradient(180deg,#0a1532 0,#122363 42%,#2338a0 80%,#3b50bf 100%);   /* a little more light toward the bottom */
+  --pane:linear-gradient(180deg,#e5ebfd 0,#f4f6fc 240px);
   --ui:"Pretendard Variable",Pretendard,"Segoe UI","Malgun Gothic","맑은 고딕",system-ui,sans-serif;
   --mono:"Cascadia Code",Consolas,D2Coding,monospace;
   --ef:var(--ui);--fs:15px;
@@ -23,9 +23,9 @@
   --sh-1:0 1px 2px rgba(0,0,0,.3),0 8px 22px -8px rgba(0,0,0,.5);
   --sh-2:0 2px 6px rgba(0,0,0,.35),0 20px 44px -14px rgba(0,0,0,.6);
   --sh-pop:0 16px 48px rgba(0,0,0,.55);
-  --band:radial-gradient(900px 420px at 88% -140px,rgba(91,140,255,.24),transparent 70%),radial-gradient(760px 420px at -10% 108%,rgba(70,110,220,.14),transparent 70%),linear-gradient(180deg,#050c1f 0%,#0a1940 28%,#10255a 55%,#0c1a3c 80%,#0a1226 100%);
-  --side:linear-gradient(180deg,#050c1f 0,#0b1b40 50%,#16306a 100%);
-  --pane:linear-gradient(180deg,#0d1833 0,#0a1226 220px);
+  --band:radial-gradient(1000px 480px at 92% -130px,rgba(80,150,255,.24),transparent 70%),radial-gradient(900px 620px at -8% 58%,rgba(98,76,230,.20),transparent 70%),linear-gradient(180deg,#050c1f 0%,#0a1845 28%,#12266a 55%,#0d1a48 80%,#0a122c 100%);
+  --side:linear-gradient(180deg,#050c1f 0,#0b1845 50%,#1a2c78 100%);
+  --pane:linear-gradient(180deg,#0e1839 0,#0a1228 240px);
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden}
@@ -636,8 +636,8 @@ body.quick .rz{display:block}
 body.quick .rz.t{top:0;height:3px}
 body.quick #toasts{left:12px;right:12px;bottom:14px}   /* no status bar to stay clear of */
 /* Windows 10 cuts these windows to rounded corners (Corners in Program.cs, the same 8 px): a fine line along the cut */
-body.edge.quick::after{content:'';position:fixed;inset:0;z-index:210;border:1px solid rgba(16,26,48,.2);border-top-color:transparent;border-radius:8px;pointer-events:none}
-[data-theme=dark].edge.quick::after{border-color:rgba(255,255,255,.13)}
+body.edge.quick::after,body.edge.pal-pop::after,body.edge.round::after{content:'';position:fixed;inset:0;z-index:210;border:1px solid rgba(16,26,48,.2);border-top-color:transparent;border-radius:8px;pointer-events:none}
+[data-theme=dark].edge.quick::after,[data-theme=dark].edge.pal-pop::after,[data-theme=dark].edge.round::after{border-color:rgba(255,255,255,.13)}
 /* a note in a window of its own (24b-float): the quick memo's look, its name and colour in the bar - lit in that colour */
 .qb-dot,.qb-btn.top{display:none}
 body.float #quickBar>.i{display:none}

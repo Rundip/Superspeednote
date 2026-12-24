@@ -10,6 +10,7 @@ const ACTIONS = [
   { id: 'closeView', g: '앱 전체', n: '보드로 / 창 닫기', k: [2, 'KeyW'], run: () => { if (view === 'editor' && !listHome()) showBoard(); else { flushAll(); host.send('close'); } } },
   { id: 'save', g: '앱 전체', n: '저장 (원래 자동 저장)', k: [2, 'KeyS'], run: () => { flushAll(); toast('저장했어요 · 따로 누르지 않아도 자동으로 저장돼요'); } },
   { id: 'quit', g: '앱 전체', n: '끄기 (단축키는 계속 대기)', k: [2, 'KeyQ'], run: () => { flushAll(); host.send('quit'); } },
+  ...(CAN_FLOAT ? [{ id: 'float', g: '앱 전체', n: '창으로 띄우기 (열린 메모 · 보드에서 고른 메모)', k: [6, 'KeyO'], run: () => floatPicked() }] : []),
   { id: 'print', g: '앱 전체', n: '인쇄 (열린 메모 · 보드에서 고른 메모)', k: [2, 'KeyP'], run: () => printNote(view === 'editor' ? cur : selId) },
   { id: 'settings', g: '앱 전체', n: '설정', k: [2, 'Comma'], run: () => openSettings() },
   { id: 'help', g: '앱 전체', n: '단축키 모두 보기', k: [0, 'F1'], run: () => showHelp() },
@@ -83,6 +84,14 @@ function codeOf(e) {                              // some keyboards / remote too
   for (const c in VK) if (VK[c] === k) return c;
   return '';
 }
+// A key that came with a new version gives way to one of your own on the same keys (in the app, or a global hotkey)
+function yieldNewKeys() {
+  const mine = st.keys || {}, own = new Set(Object.values(mine).filter(Boolean).map(k => k.mods + '|' + k.code));
+  for (const a of ACTIONS) {
+    const d = defKey(a);
+    if (d && mine[a.id] === undefined && (own.has(d.mods + '|' + d.code) || hkOwner(d, null))) (st.keys = st.keys || {})[a.id] = null;
+  }
+}
 let keyMap = new Map();                           // 'scope|mods|code' -> action
 function rebuildKeys() {
   keyMap = new Map();
@@ -121,6 +130,7 @@ function updateKeyHints() {
     else el.textContent = k ? k.label : '';
     if (!t) el.hidden = !k;
   }
+  floatBtn();
   const sw = kl('switcher'), nx = kl('nextNote');
   defaultHint = [listHome() ? 'Esc 목록' : 'Esc 보드', sw && sw + ' 빠른 이동'].filter(Boolean).join(' · ');
   if (!hintMode) $('#stHint').textContent = defaultHint;

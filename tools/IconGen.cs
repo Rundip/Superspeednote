@@ -1,5 +1,6 @@
 // Generates assets/app.ico for Super Speed Note.
-// Navy -> white vertical gradient tile with an "S" (white fading into ink) - at every size, the Store logos too.
+// A tile going from sky to blue to violet, a white note rushing by with two after-images, and an "S" cut out of the
+// note: the tile shows through it. Drawn at every size on its own, the Store logos too.
 // Build: csc /reference:System.Drawing.dll tools\IconGen.cs   Run: IconGen.exe out.ico [pngDir]
 using System;
 using System.Collections.Generic;
@@ -11,19 +12,17 @@ using System.Runtime.InteropServices;
 
 static class IconGen
 {
-    static readonly Color NavyDeep = Color.FromArgb(0x07, 0x14, 0x36);
+    static readonly Color NavyDeep = Color.FromArgb(0x07, 0x14, 0x36);      // the wide Store tile behind the icon
     static readonly Color Navy = Color.FromArgb(0x10, 0x2A, 0x6B);
-    static readonly Color Blue = Color.FromArgb(0x3D, 0x6B, 0xD8);
-    static readonly Color Sky = Color.FromArgb(0x8F, 0xAE, 0xEC);
-    static readonly Color Mist = Color.FromArgb(0xDD, 0xE7, 0xFA);
-    static readonly Color White = Color.FromArgb(0xFF, 0xFF, 0xFF);
-    static readonly Color Ink = Color.FromArgb(0x0B, 0x1D, 0x4A);
+    static readonly Color Sky = Color.FromArgb(0x5C, 0xC0, 0xFF);           // the icon's own tile, top right ...
+    static readonly Color Blue = Color.FromArgb(0x46, 0x68, 0xF5);
+    static readonly Color Violet = Color.FromArgb(0x5B, 0x2B, 0xE0);        // ... to bottom left
 
     static int Main(string[] args)
     {
         if (args.Length == 2 && args[0] == "--store") return StoreAssets(args[1]);
         if (args.Length == 2 && args[0] == "--boxart")      // 1:1 logo for the Store listing page (1080 x 1080):
-        {                                                   // the app's "S" icon (as in Explorer / the taskbar), big
+        {                                                   // the app's icon (as in Explorer / the taskbar), big
             using (Bitmap icon = Render(1080)) icon.Save(args[1], ImageFormat.Png);
             Console.WriteLine("box art -> " + args[1]);
             return 0;
@@ -115,86 +114,108 @@ static class IconGen
         return bmp;
     }
 
+    // Measures are in hundredths of the icon. Each shape is drawn as a mask (how much of every pixel it covers) and the
+    // pixels are put together from those: a hole with smooth edges, and no clip to leave them ragged.
     static Bitmap Render(int s)
     {
+        bool small = s < 28, tiny = s < 22;                        // tiny: the tray's
+        float u = s / 100f;
+        // small icons: straight edges on whole pixels, else they blur
+        Func<float, float> at = v => s <= 48 ? (float)Math.Round(v * u) : v * u;
+        float m = at(3f);
+        var tile = new RectangleF(m, m, s - 2 * m, s - 2 * m);
+        float top = at(tiny ? 20f : 24f), bottom = s - top, radius = 9f * u;
+        float l1 = at(tiny ? 8f : 16f), l2 = at(tiny ? 19f : 27f), l3 = at(tiny ? 31f : 40f), w = at(tiny ? 87f : 81f) - l3;
+        // the S; tiny: its three strokes two pixels thick, whole pixels apart
+        float size = (small ? 0.55f : 0.49f) * u, thick = small ? 14.5f : 13f, end = 18f;
+        if (tiny) { size = at(19f) / 22f; thick = 2f / size; end = 13f; }
+        var note = new RectangleF(l3, top, w, bottom - top);
+
+        float[] tileM = Mask(s, g => { using (var p = RoundRect(tile, 23f * u)) g.FillPath(Brushes.White, p); });
+        float[] far = Mask(s, g => { using (var p = RoundRect(new RectangleF(l1, top, w, bottom - top), radius)) g.FillPath(Brushes.White, p); });
+        float[] near = Mask(s, g => { using (var p = RoundRect(new RectangleF(l2, top, w, bottom - top), radius)) g.FillPath(Brushes.White, p); });
+        float[] noteM = Mask(s, g => { using (var p = RoundRect(note, radius)) g.FillPath(Brushes.White, p); });
+        float[] hole = Mask(s, g => DrawS(g, note.Left + note.Width / 2f, note.Top + note.Height / 2f, size, thick, end));
+
         var bmp = new Bitmap(s, s, PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(bmp))
+        BitmapData bd = bmp.LockBits(new Rectangle(0, 0, s, s), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+        var row = new byte[s * 4];
+        for (int y = 0; y < s; y++)
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.CompositingQuality = CompositingQuality.HighQuality;
-            g.Clear(Color.Transparent);
-
-            bool small = s < 64;
-            float m = small ? Math.Max(0.5f, s * 0.03f) : s * 0.045f;
-            var tile = new RectangleF(m, m, s - 2 * m, s - 2 * m);
-            float radius = tile.Width * (small ? 0.24f : 0.22f);
-
-            using (GraphicsPath tilePath = RoundRect(tile, radius))
+            for (int x = 0; x < s; x++)
             {
-                // navy -> white gradient stretched to the very bottom edge: blue keeps fading through sky and mist,
-                // and only the last strip turns white (no flat white band under "SPEED")
-                using (var br = new LinearGradientBrush(new PointF(0, tile.Top - 1), new PointF(0, tile.Bottom + 1), NavyDeep, White))
-                {
-                    var cb = new ColorBlend();
-                    cb.Colors = new[] { NavyDeep, Navy, Blue, Sky, Mist, White };
-                    cb.Positions = small ? new[] { 0f, 0.2f, 0.4f, 0.6f, 0.82f, 1f } : new[] { 0f, 0.24f, 0.5f, 0.74f, 0.94f, 1f };
-                    br.InterpolationColors = cb;
-                    g.FillPath(br, tilePath);
-                }
-                g.SetClip(tilePath);
-
-                DrawMonogram(g, tile);
-
-                g.ResetClip();
-                // hairline edge so the white half never melts into light taskbars
-                using (var pen = new Pen(Color.FromArgb(small ? 70 : 60, 11, 29, 74), Math.Max(1f, s / 128f)))
-                    g.DrawPath(pen, tilePath);
+                int i = y * s + x;
+                float gx = (x + 0.5f - tile.Left) / tile.Width, gy = (y + 0.5f - tile.Top) / tile.Height;
+                float t = Math.Max(0f, Math.Min(1f, (1f - gx + gy) / 2f));
+                Color a = t < 0.48f ? Sky : Blue, b = t < 0.48f ? Blue : Violet;
+                float k = t < 0.48f ? t / 0.48f : (t - 0.48f) / 0.52f;
+                // the after-images stop at the note, so nothing but the tile is seen through the S
+                float trail = 1f - (1f - 0.24f * far[i]) * (1f - 0.42f * near[i]);
+                float white = trail * (1f - noteM[i]) + noteM[i] * (1f - hole[i]);
+                row[x * 4] = Mix(a.B, b.B, k, white);
+                row[x * 4 + 1] = Mix(a.G, b.G, k, white);
+                row[x * 4 + 2] = Mix(a.R, b.R, k, white);
+                row[x * 4 + 3] = (byte)Math.Round(255f * tileM[i]);
             }
+            Marshal.Copy(row, 0, new IntPtr(bd.Scan0.ToInt64() + (long)y * bd.Stride), row.Length);
         }
+        bmp.UnlockBits(bd);
         return bmp;
     }
 
-    // The "S": white at the top fading into ink at the bottom (against the navy -> white tile), with a soft shadow
-    // so it stands off the tile where the two meet
-    static void DrawMonogram(Graphics g, RectangleF t)
+    static byte Mix(byte a, byte b, float k, float white)
     {
-        var box = new RectangleF(t.Left + t.Width * 0.17f, t.Top + t.Height * 0.12f, t.Width * 0.66f, t.Height * 0.76f);
-        using (GraphicsPath p = TextPath("S", box))
-        {
-            using (var sh = (GraphicsPath)p.Clone())
-            {
-                var mx = new Matrix(); mx.Translate(t.Width * 0.012f, t.Height * 0.02f); sh.Transform(mx);
-                using (var shb = new SolidBrush(Color.FromArgb(70, 0, 6, 26))) g.FillPath(shb, sh);
-            }
-            RectangleF b = p.GetBounds();
-            using (var br = new LinearGradientBrush(new PointF(0, b.Top - 1), new PointF(0, b.Bottom + 1), White, Ink))
-            {
-                var cb = new ColorBlend();
-                cb.Colors = new[] { White, White, Ink, Ink };
-                cb.Positions = new[] { 0f, 0.36f, 0.64f, 1f };
-                br.InterpolationColors = cb;
-                g.FillPath(br, p);
-            }
-        }
+        float c = a + (b - a) * k;
+        return (byte)Math.Round(Math.Max(0f, Math.Min(255f, c + (255f - c) * white)));
     }
 
-    // Text as a path, scaled to fit the box (keeps aspect), centred.
-    static GraphicsPath TextPath(string text, RectangleF box)
+    // how much of each pixel (0..1) what is drawn in white covers: drawn four times as big and averaged
+    static float[] Mask(int s, Action<Graphics> draw)
     {
-        var p = new GraphicsPath();
-        FontFamily ff;
-        try { ff = new FontFamily("Segoe UI Black"); } catch { ff = new FontFamily("Arial Black"); }
-        using (var sf = new StringFormat(StringFormat.GenericTypographic))
-            p.AddString(text, ff, (int)(FontStyle.Italic), 100f, new PointF(0, 0), sf);
-        RectangleF b = p.GetBounds();
-        float sc = Math.Min(box.Width / b.Width, box.Height / b.Height);
-        var mx = new Matrix();
-        mx.Translate(box.Left + (box.Width - b.Width * sc) / 2f, box.Top + (box.Height - b.Height * sc) / 2f);
-        mx.Scale(sc, sc);
-        mx.Translate(-b.Left, -b.Top);
-        p.Transform(mx);
-        return p;
+        const int Q = 4;
+        int n = s * Q;
+        var cover = new float[s * s];
+        using (var big = new Bitmap(n, n, PixelFormat.Format32bppRgb))
+        {
+            using (Graphics g = Graphics.FromImage(big))
+            {
+                g.Clear(Color.Black);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.ScaleTransform(Q, Q);
+                draw(g);
+            }
+            BitmapData bd = big.LockBits(new Rectangle(0, 0, n, n), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+            var row = new byte[n * 4];
+            for (int y = 0; y < n; y++)
+            {
+                Marshal.Copy(new IntPtr(bd.Scan0.ToInt64() + (long)y * bd.Stride), row, 0, row.Length);
+                for (int x = 0; x < n; x++) cover[(y / Q) * s + x / Q] += row[x * 4] / (255f * Q * Q);
+            }
+            big.UnlockBits(bd);
+        }
+        return cover;
+    }
+
+    // The "S": three level strokes joined by two half circles, round ends, leaning forward. cx, cy: its middle.
+    static void DrawS(Graphics g, float cx, float cy, float scale, float width, float end)
+    {
+        const float Bend = 7f, R = 11f;                          // end: how far the top and the bottom stroke reach
+        using (var p = new GraphicsPath())
+        using (var pen = new Pen(Color.White, width) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+        {
+            p.AddLine(end, -2 * R, -Bend, -2 * R);
+            p.AddArc(-Bend - R, -2 * R, 2 * R, 2 * R, 270, -180);  // the upper bowl, open to the right
+            p.AddLine(-Bend, 0, Bend, 0);
+            p.AddArc(Bend - R, 0, 2 * R, 2 * R, 270, 180);         // the lower one, open to the left
+            p.AddLine(Bend, 2 * R, -end, 2 * R);
+            GraphicsState was = g.Save();
+            g.TranslateTransform(cx, cy);
+            using (var lean = new Matrix(1, 0, (float)-Math.Tan(12 * Math.PI / 180), 1, 0, 0)) g.MultiplyTransform(lean);
+            g.ScaleTransform(scale, scale);
+            g.DrawPath(pen, p);
+            g.Restore(was);
+        }
     }
 
     static GraphicsPath RoundRect(RectangleF r, float rad)

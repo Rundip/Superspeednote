@@ -158,6 +158,7 @@ function renderHead() {
   hk.innerHTML = ic('i-key') + (n.hotkey ? esc(n.hotkey.label) : '단축키 지정');
   hk.title = n.hotkey && hkFailed.has(n.id) ? '다른 프로그램이 이 단축키를 쓰고 있어요. 다른 조합을 지정해 주세요.' : '이 메모를 어디서든 부르는 전역 단축키';
   $('#hPin').classList.toggle('on', !!n.pinned); $('#hPin').title = n.pinned ? '고정 해제' : '맨 앞에 고정';
+  floatBtn();
   $('#tbMid').textContent = titleOf(n);
   titlePh(n);
 }
@@ -194,6 +195,7 @@ $('#pane').addEventListener('mousedown', () => app.classList.remove('sb-peek'));
 $('#hColor').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); popAnchorTop = r.top; colorMenu(cur, r.left, r.bottom + 6); };
 $('#hHotkey').onclick = () => setNoteHotkey(cur);
 $('#hPin').onclick = () => togglePin(cur);
+$('#hFloat').onclick = () => floatNote(cur);
 $('#hMore').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); popAnchorTop = r.top; noteMenu(cur, r.right - 220, r.bottom + 6); };
 $('#btnBack').onclick = showBoard;
 for (const g of $$('.vseg')) g.onclick = e => { const b = e.target.closest('button[data-home]'); if (b) setHome(b.dataset.home); };

@@ -29,7 +29,7 @@ if (-not (Test-Path $coreDll)) {
     Remove-Item $nupkg
 }
 
-# 2) App icon (navy -> white gradient tile with an "S") - redrawn whenever tools\IconGen.cs changes
+# 2) App icon (sky -> violet tile, a note with an "S" cut out) - redrawn whenever tools\IconGen.cs changes
 $ico = Join-Path $assets 'app.ico'
 $genSrc = Join-Path $root 'tools\IconGen.cs'
 $genStamp = Join-Path $obj 'icongen.sha256'

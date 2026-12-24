@@ -24,6 +24,7 @@ if (HOST) window.chrome.webview.addEventListener('message', e => {
     case 'focus': homeAgain(); refocus(); break;   // the app window shown: never its hidden pop-up look
     case 'hidden': flushAll(); closePop(); if (recording || (paletteOn && palMode !== 'pop')) closeModal(); break;
     case 'winState': app.classList.toggle('maxed', arg === '1'); break;
+    case 'round': app.classList.toggle('round', arg === '1'); break;   // Windows 10: the app window is cut round now, or square (snapped, maximized)
     case 'hotkeyStatus': onHotkeyStatus(arg); break;
     case 'flush': if (freshIds.has(cur)) leaveNote(); flushAll(); host.send('flushed'); break;   // quit / standby: an untouched new note goes too
     case 'toast': toast(arg); break;

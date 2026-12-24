@@ -5,7 +5,7 @@ if (!HOST) app.classList.add('web');
 if (boot.edge) app.classList.add('edge');          // Windows 10: the small windows are cut round, the page draws their edge
 if (firstRun) welcome();
 applyTheme(); applyZoom(); applyFont(); updateSwatches();
-syncQuitLabel(); rebuildKeys(); updateKeyHints();
+syncQuitLabel(); yieldNewKeys(); rebuildKeys(); updateKeyHints();
 app.classList.toggle('sb-off', !st.sidebar);
 app.classList.toggle('home-list', listHome());
 $('#appVer').textContent = 'v' + (boot.version || '');
