@@ -48,7 +48,7 @@ if (HOST) window.chrome.webview.addEventListener('message', e => {
     case 'dragOutDone': if (noteDrag) { dragDone(); if (view === 'board') boardSearch.focus({ preventScroll: true }); } break;
     case 'quick':                                 // global quick memo hotkey
       if (arg === 'open') quickStart();
-      else if (arg === 'close' || arg === 'main') quickEnd(arg);
+      else if (arg === 'close' || arg === 'main' || arg === 'app') quickEnd(arg);
       else if (arg === 'focus') refocus();
       break;
     case 'floats': onFloats(arg); break;           // notes open in windows of their own (24b-float)

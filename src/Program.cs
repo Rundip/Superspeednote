@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.24";
+        public const string Version = "1.8.25";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -643,15 +643,15 @@ namespace SuperSpeedNote
             }
         }
 
-        // The app window brought back (from the taskbar) while a quick memo holds the page: the memo carries on in the
-        // app window, as the tray / app hotkey already do - else the window shows only its navy background
+        // The app window brought back (clicked, from the taskbar) while a quick memo holds the page: the page comes home to
+        // it - else it would show only its navy background - and with it the note that was open there
         void QuickToMain()
         {
             if (quickOpen && quick != null && webIn == quick && Visible && WindowState != FormWindowState.Minimized)
                 BeginInvoke(new Action(() =>
                 {
                     if (!quickOpen || webIn != quick || !Visible || WindowState == FormWindowState.Minimized) return;
-                    EndQuick("main", false);
+                    EndQuick("app", false);
                     // the window already came to the front while the page was away: the keys follow the page here, no click needed
                     if (ctl != null && webIn == this && IsFront()) { try { ctl.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); } catch { } }
                 }));
@@ -941,8 +941,10 @@ namespace SuperSpeedNote
         // ---------- show / hide / focus ----------
         void ShowApp()
         {
+            bool inMemo = quickShown && Native.GetForegroundWindow() == quick.Handle;
             ClosePop();
-            if (quickOpen) EndQuick("main", false);       // the memo carries on in the app window
+            // the app's hotkey pressed in the memo: it carries on in the app window. From anywhere else: the note open there stays
+            if (quickOpen) EndQuick(inMemo ? "main" : "app", false);
             if (ctl != null) { try { ctl.IsVisible = true; } catch { } }
             if (!Visible) { Show(); if (!webStarted) Update(); }   // from standby: paint the splash right away
             ApplyStartMaximized();
@@ -1734,7 +1736,8 @@ namespace SuperSpeedNote
             LiftWhenDrawn(quick, quickVeil);
         }
 
-        // how: "close" = put away (the page drops it if empty), "main" = carry on writing in the app window
+        // how: "close" = put away (the page drops it if empty), "main" = carry on writing in the app window, "app" = the app
+        // window came to the front: the note open in it stays (none open: as "main")
         void EndQuick(string how, bool giveBack)
         {
             if (!quickOpen) return;

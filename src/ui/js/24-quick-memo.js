@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------- quick memo (global hotkey: a new note in the screen corner)
 // The page itself becomes the small window: just a bar and the editor on a new note. It stays put while
 // you work elsewhere. Put away (hotkey again / X): an empty memo is dropped and the app goes back to what
-// it showed before. Opening the app meanwhile carries the memo on in the app window.
+// it showed before. So it does when the app window comes to the front meanwhile: a note open there stays the one that
+// is open. The memo carries on in the app window only when asked to (its ↗), or when no note was open there.
 let quickOn = false, quickId = null, quickPrev = null, quickNag = 0, mainPh = '';
 function emptyHtml(h) { return !/<(img|table|hr)\b/i.test(h || '') && !frag(h).textContent.trim(); }
 function noteEmpty(id) {
@@ -34,7 +35,8 @@ function quickStart() {
   $('#qbClose').title = '닫기 (Esc) · 내용은 자동으로 저장돼요';
   host.send('quick', '1');
 }
-// how: 'close' = put away, 'main' = keep writing in the app window
+// how: 'close' = put away, 'main' = keep writing in the app window (↗, the app's hotkey pressed in the memo),
+// 'app' = the app window came to the front (clicked, the taskbar, the tray, the app's hotkey elsewhere)
 function quickEnd(how) {
   if (!quickOn) return;
   quickOn = false;
@@ -46,8 +48,8 @@ function quickEnd(how) {
   if (here) flushNote();
   const empty = noteEmpty(id);
   if (!here) { if (empty) dropNote(id); renderSidebar(true); return; }      // already moved on to another note
-  if (how === 'main' && !empty) { renderSidebar(true); renderHead(); posOvSoon(); refocus(); return; }
-  const p = quickPrev;
+  const p = quickPrev, had = p.view === 'editor' && !!p.cur && !!noteById(p.cur);   // a note was open in the app
+  if (!empty && (how === 'main' || (how === 'app' && !had))) { renderSidebar(true); renderHead(); posOvSoon(); refocus(); return; }
   if (empty) {                                    // as if it never opened: what opening it changed goes back
     selId = noteById(p.sel) ? p.sel : freshPrevSel;   // (the note open then: a new one left empty, gone by now)
     S.lastOpen = p.last;
@@ -55,7 +57,7 @@ function quickEnd(how) {
     dropNote(id);
   } else leaveNote();
   cur = null;
-  if (p.view === 'editor' && p.cur && noteById(p.cur)) {
+  if (had) {
     if (p.list) {                                 // back to walking the list: the note only shown, the keys in the list
       openNote(p.cur, { stay: true, browse: true });
       if (p.peek) app.classList.add('sb-peek');
@@ -65,6 +67,8 @@ function quickEnd(how) {
   const same = view === p.view && cur === p.cur;
   if (same && (empty || view === 'editor')) quickBack(p);
   else if (view === 'board') quickBack(p, true);  // the written memo's card picked, or the board instead of a note gone by now
+  // the memo's window went without being closed: where what you wrote is
+  if (how === 'app' && !empty) toast('빠른 메모를 목록에 저장했어요', '열기', () => { if (noteById(id)) openNote(id); });
 }
 // Where the board / the note was scrolled. At the memo's size the cards and lines lie elsewhere, so once more when the
 // page is back at the app window's size (the resize comes before that size is drawn, under the window's picture).
