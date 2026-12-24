@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.19";
+        public const string Version = "1.8.20";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -479,6 +479,7 @@ namespace SuperSpeedNote
             Invalidate();                                       // the splash, until the page is back
             if (engine)
             {
+                CloseAllFloats();                               // theirs is the same engine: they open again with the page
                 try { if (ctl != null) ctl.Close(); } catch { }
                 ctl = null; wv = null; env = null; envTask = null; bootTask = null;
                 webStarted = false;
@@ -510,6 +511,7 @@ namespace SuperSpeedNote
         // Active -> standby: close the web engine (frees almost all memory) but keep hotkeys registered.
         void EnterStandby()
         {
+            CloseAllFloats();                                   // (open again with the app: floats.txt)
             SaveBounds();
             if (Visible) Hide();
             DetachPop();
@@ -1767,6 +1769,7 @@ namespace SuperSpeedNote
         static bool IsExternalWindow(IntPtr h)
         {
             if (h == IntPtr.Zero || !Native.IsWindow(h) || !Native.IsWindowVisible(h) || IsShellWindow(h)) return false;
+            if (FloatHandles.Contains(h)) return true;  // a note in a window of its own: a place to paste into, like another program
             uint pid;
             Native.GetWindowThreadProcessId(h, out pid);
             return pid != MyPid;
@@ -2104,13 +2107,16 @@ namespace SuperSpeedNote
             return sb.ToString();
         }
 
-        void OnResource(object sender, CoreWebView2WebResourceRequestedEventArgs e)
+        void OnResource(object sender, CoreWebView2WebResourceRequestedEventArgs e) { Serve(e, null); }
+
+        // floatBoot: a note's window of its own (see OpenFloat) - the same page, started on that one note
+        void Serve(CoreWebView2WebResourceRequestedEventArgs e, string floatBoot)
         {
             string path;
             try { path = new Uri(e.Request.Uri).AbsolutePath; } catch { return; }
             if (path == "/" || path == "/index.html")
             {
-                Program.Mark("index");
+                if (floatBoot == null) Program.Mark("index");
                 byte[] html = indexHtml;
                 if (uiPath != null) { try { html = File.ReadAllBytes(uiPath); } catch { } }
                 e.Response = env.CreateWebResourceResponse(new MemoryStream(html, false), 200, "OK",
@@ -2119,10 +2125,13 @@ namespace SuperSpeedNote
             }
             if (path == "/boot.js")
             {
-                Program.Mark("boot.js");
-                string js;
-                try { js = bootTask.Result; }   // started at process start; long finished by now
-                catch (Exception ex) { Program.Log(ex); js = "window.__SSN__=null;"; }
+                string js = floatBoot;
+                if (js == null)
+                {
+                    Program.Mark("boot.js");
+                    try { js = bootTask.Result; }   // started at process start; long finished by now
+                    catch (Exception ex) { Program.Log(ex); js = "window.__SSN__=null;"; }
+                }
                 e.Response = env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(js), false), 200, "OK",
                     "Content-Type: text/javascript; charset=utf-8\r\nCache-Control: no-store");
                 return;
@@ -2187,6 +2196,7 @@ namespace SuperSpeedNote
                     if (pendingNew) { Post("new"); pendingNew = false; }
                     if (pendingPalette != null) { if (pendingPalette != "pop" || popWanted) Post("palette", pendingPalette); pendingPalette = null; }
                     if (pendingQuick) { pendingQuick = false; if (quickOpen) Post("quick", "open"); }
+                    RestoreFloats();
                     break;
                 case "saveNote":
                     {
@@ -2195,6 +2205,8 @@ namespace SuperSpeedNote
                         KeepBeforeShrink(Path.Combine(NotesDir, id + ".html"), a);
                         saver.Write(Path.Combine(NotesDir, id + ".html"), a);
                         saver.MirrorWrite(id, a);
+                        FloatForm ff;
+                        if (floats.TryGetValue(id, out ff)) ff.Post("noteChanged", id + SEP + a);   // open in a window of its own too
                         break;
                     }
                 case "saveMeta": saver.Write(MetaPath, a); break;
@@ -2229,6 +2241,7 @@ namespace SuperSpeedNote
                         string id = Cut(ref a), mode = Cut(ref a);
                         if (!SafeId(id)) break;
                         string file = Path.Combine(NotesDir, id + ".html");
+                        ForgetFloat(id);                         // its window (if it had one) goes with it
                         if (mode == "purge") saver.Purge(file);  // nothing was written in it: gone for good
                         else saver.Trash(file, Path.Combine(TrashDir, id + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".html"), a);
                         saver.MirrorRemove(id);
@@ -2247,14 +2260,10 @@ namespace SuperSpeedNote
                     catch (Exception ex) { Program.Log(ex); Post("toast", "휴지통을 비우지 못했어요: " + ex.Message); }
                     break;
                 case "saveState": saver.Write(StatePath, a); break;
-                case "saveImg":
-                    {
-                        string name = Cut(ref a);
-                        if (!SafeName(name)) break;
-                        Directory.CreateDirectory(ImagesDir);
-                        File.WriteAllBytes(Path.Combine(ImagesDir, name), Convert.FromBase64String(a));
-                        break;
-                    }
+                case "saveImg": SaveImg(a); break;
+                case "float": { string id = Cut(ref a), json = Cut(ref a); OpenFloat(id, json, a); break; }   // 메모 › 창으로 띄우기
+                case "floatSync": SyncFloats(a); break;
+                case "floatGone": { var d = LoadFloatList(); if (d.Remove(a)) SaveFloatList(d); break; }   // listed to open again, but no such note now
                 case "hotkeys":
                     hotkeySpec = a;
                     ApplyHotkeys();
@@ -2341,7 +2350,7 @@ namespace SuperSpeedNote
                         string mode = cmd == "sendOut" ? Cut(ref a) : null;
                         int n;
                         if (!int.TryParse(Cut(ref a), out n) || n < 0 || n > a.Length) break;
-                        SetClipboard(a.Substring(0, n), a.Substring(n));   // payload = text followed by its HTML
+                        SetClipboard(a.Substring(0, n), a.Substring(n));   // payload = text followed by its HTML (Clip for the floating windows)
                         if (mode != null) SendOut(mode == "paste");
                         break;
                     }
@@ -2437,11 +2446,16 @@ namespace SuperSpeedNote
             quitFull = full;
             int seq = ++quitSeq;
             if (!webReady) { AfterFlush(seq); return; }
-            if (quickOpen) Post("quick", "close");   // an empty quick memo is dropped, not left behind
-            Post("flush");   // page sends its last edits, then "flushed"
-            var t = new System.Windows.Forms.Timer { Interval = 1500 };
-            t.Tick += (s, e) => { t.Stop(); t.Dispose(); AfterFlush(seq); };
-            t.Start();
+            // the notes in windows of their own first: the app's page hears their last saves before it writes the list
+            FlushFloats(floats.Values.ToList(), () =>
+            {
+                if (!quitting || seq != quitSeq) return;
+                if (quickOpen) Post("quick", "close");   // an empty quick memo is dropped, not left behind
+                Post("flush");   // page sends its last edits, then "flushed"
+                var t = new System.Windows.Forms.Timer { Interval = 1500 };
+                t.Tick += (s, e) => { t.Stop(); t.Dispose(); AfterFlush(seq); };
+                t.Start();
+            });
         }
 
         void AfterFlush(int seq)
@@ -2471,6 +2485,7 @@ namespace SuperSpeedNote
             if (outerDirty && !restartAfter) { outerDirty = false; try { Task.Run(() => OuterBackup.Sync()).Wait(8000); } catch { } }   // the last changes too
             if (restartAfter) { try { Process.Start(Application.ExecutablePath, "--restart"); } catch (Exception ex) { Program.Log(ex); } }
             foreach (int id in hotkeys.Keys) Native.UnregisterHotKey(Handle, id);
+            CloseAllFloats();
             if (ctl != null) { try { ctl.Close(); } catch { } }
             Application.Exit();
         }
@@ -2810,6 +2825,309 @@ namespace SuperSpeedNote
                     TrashDelete(newest);
             }
             catch (Exception ex) { Program.Log(ex); }
+        }
+
+        // ---------- notes in windows of their own (메모 › 창으로 띄우기) ----------
+        // Any note in a small window of its own, several at once, on top of other programs if you like. Unlike the quick
+        // memo (which borrows the app's page) each has a page of its own - a second WebView on the same engine, started on
+        // just that note. The app's page stays the one that keeps the list: a save in a window goes to it (and one in the
+        // app goes to the window), so the note reads the same wherever it is open. Where they were is kept in floats.txt:
+        // they open again with the app, until closed by hand.
+        const int MaxFloats = 8;
+        static readonly HashSet<IntPtr> FloatHandles = new HashSet<IntPtr>();
+        readonly Dictionary<string, FloatForm> floats = new Dictionary<string, FloatForm>(StringComparer.Ordinal);
+        readonly HashSet<string> floatsBack = new HashSet<string>(StringComparer.Ordinal);   // asked to open again: they don't take the keys
+        static string FloatsPath { get { return Path.Combine(Program.LocalDir, "floats.txt"); } }
+
+        static Dictionary<string, string> LoadFloatList()       // id -> "x,y,w,h,top"
+        {
+            var d = new Dictionary<string, string>(StringComparer.Ordinal);
+            try
+            {
+                if (File.Exists(FloatsPath))
+                    foreach (string line in File.ReadAllLines(FloatsPath))
+                    {
+                        int i = line.IndexOf(',');
+                        if (i > 0 && SafeId(line.Substring(0, i))) d[line.Substring(0, i)] = line.Substring(i + 1);
+                    }
+            }
+            catch (Exception ex) { Program.Log(ex); }
+            return d;
+        }
+
+        static void SaveFloatList(Dictionary<string, string> d)
+        {
+            try { File.WriteAllLines(FloatsPath, d.Select(kv => kv.Key + "," + kv.Value)); }
+            catch (Exception ex) { Program.Log(ex); }
+        }
+
+        void RememberFloat(FloatForm f)
+        {
+            if (f.Dead || f.WindowState == FormWindowState.Minimized) return;
+            var d = LoadFloatList();
+            Rectangle b = f.Bounds;
+            d[f.NoteId] = b.X + "," + b.Y + "," + b.Width + "," + b.Height + "," + (f.OnTop ? "1" : "0");
+            SaveFloatList(d);
+        }
+
+        // the app's page is back (start, standby, a restart of the engine): the windows left open open again
+        void RestoreFloats()
+        {
+            PostFloats();
+            var ids = LoadFloatList().Keys.Where(id => !floats.ContainsKey(id)).ToList();
+            foreach (string id in ids) floatsBack.Add(id);
+            if (ids.Count > 0) Post("floatOpen", string.Join(",", ids));
+        }
+
+        void PostFloats() { Post("floats", string.Join(",", floats.Keys)); }
+
+        // id, the list as the page keeps it for just this note (+ the settings), the note itself
+        void OpenFloat(string id, string state, string body)
+        {
+            bool back = floatsBack.Remove(id);
+            if (!SafeId(id) || env == null || finished || quitting) return;
+            FloatForm f;
+            if (floats.TryGetValue(id, out f))                  // open already: to the front
+            {
+                if (f.WindowState == FormWindowState.Minimized) Native.ShowWindow(f.Handle, 9 /*SW_RESTORE*/);
+                ForceForeground(f.Handle);
+                return;
+            }
+            if (floats.Count >= MaxFloats) { Post("toast", "창으로 띄운 메모는 " + MaxFloats + "개까지 열 수 있어요 · 다른 창을 하나 닫아 주세요"); return; }
+            string saved;
+            LoadFloatList().TryGetValue(id, out saved);
+            bool top = true;
+            Rectangle r = Rectangle.Empty;
+            try
+            {
+                if (saved != null)
+                {
+                    string[] p = saved.Split(',');
+                    r = new Rectangle(int.Parse(p[0]), int.Parse(p[1]), int.Parse(p[2]), int.Parse(p[3]));
+                    top = p.Length < 5 || p[4] != "0";
+                }
+            }
+            catch { r = Rectangle.Empty; }
+            if (r.Width < 200 || r.Height < 120 || !Screen.AllScreens.Any(sc => sc.WorkingArea.IntersectsWith(r)))
+            {                                                   // new: beside the pointer, each one a step down from the last
+                Point c = Cursor.Position;
+                Rectangle wa = Screen.FromPoint(c).WorkingArea;
+                float k;
+                using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) k = g.DpiX / 96f;
+                int w = Math.Min((int)(340 * k), wa.Width), h = Math.Min((int)(400 * k), wa.Height), step = (int)(26 * k) * (floats.Count % 6);
+                int x = Math.Max(wa.Left, Math.Min(c.X - w / 2 + step, wa.Right - w)), y = Math.Max(wa.Top, Math.Min(c.Y - (int)(20 * k) + step, wa.Bottom - h));
+                r = new Rectangle(x, y, w, h);
+            }
+            f = new FloatForm(id) { Bounds = r, OnTop = top, BackColor = quickBg, Icon = appIcon, NoActivate = back };
+            f.Boot = "window.__SSN__={host:true,float:{id:" + Json(id) + ",top:" + (top ? "true" : "false") + "},version:" + Json(Program.Version)
+                + ",state:" + Json(state) + ",notes:{" + Json(id) + ":" + Json(body) + "},unread:[],trashed:[],meta:null,stateBak:null,autostart:\"off\",dataDir:"
+                + Json(Program.DataDir) + "};";
+            f.FormClosing += (o, e) =>
+            {
+                if (f.Dead || e.CloseReason == CloseReason.WindowsShutDown) return;
+                e.Cancel = true;                                // closed from the taskbar / Alt+F4: its last keys first
+                BeginInvoke(new Action(() => FlushFloats(new List<FloatForm> { f }, () => CloseFloat(f, true))));
+            };
+            f.ResizeEnd += (o, e) => RememberFloat(f);
+            f.Activated += (o, e) => lastExternal = f.Handle;   // (the hook hears other programs only) where "find & paste" puts a line
+            floats[id] = f;
+            f.Show();
+            FloatHandles.Add(f.Handle);
+            if (!back) ForceForeground(f.Handle);
+            RememberFloat(f);
+            PostFloats();
+            InitFloat(f);
+        }
+
+        async void InitFloat(FloatForm f)
+        {
+            try
+            {
+                CoreWebView2Controller c = await env.CreateCoreWebView2ControllerAsync(f.Handle);
+                if (f.Dead || f.IsDisposed) { try { c.Close(); } catch { } return; }
+                f.Ctl = c;
+                f.Wv = c.CoreWebView2;
+                c.DefaultBackgroundColor = f.BackColor;
+                c.Bounds = new Rectangle(Point.Empty, f.ClientSize);
+                CoreWebView2Settings s = f.Wv.Settings;
+                s.AreDefaultContextMenusEnabled = false;
+                s.AreDevToolsEnabled = dev;
+                s.AreBrowserAcceleratorKeysEnabled = dev;
+                s.IsStatusBarEnabled = false;
+                s.IsZoomControlEnabled = false;
+                s.IsPinchZoomEnabled = false;
+                s.IsSwipeNavigationEnabled = false;
+                s.IsBuiltInErrorPageEnabled = false;
+                s.IsGeneralAutofillEnabled = false;
+                s.IsPasswordAutosaveEnabled = false;
+                f.Wv.AddWebResourceRequestedFilter(Origin + "*", CoreWebView2WebResourceContext.All);
+                f.Wv.WebResourceRequested += (o, e) => Serve(e, f.Boot);
+                f.Wv.WebMessageReceived += (o, e) =>
+                {
+                    string a;
+                    try { a = e.TryGetWebMessageAsString(); } catch { return; }
+                    if (a == null) return;
+                    string cmd = Cut(ref a);
+                    try { FloatMessage(f, cmd, a); }
+                    catch (Exception ex) { Program.Log(ex); f.Post("toast", "오류: " + ex.Message); }
+                    if (cmd == "saveNote" || cmd == "saveImg") OuterSoon();
+                };
+                f.Wv.NewWindowRequested += (o, e) => { e.Handled = true; OpenUrl(e.Uri); };
+                f.Wv.DownloadStarting += (o, e) => { e.Cancel = true; e.Handled = true; };
+                f.Wv.NavigationStarting += (o, e) => { if (!e.Uri.StartsWith(Origin, StringComparison.OrdinalIgnoreCase)) e.Cancel = true; };
+                f.Wv.PermissionRequested += (o, e) =>
+                {
+                    if (e.PermissionKind == CoreWebView2PermissionKind.ClipboardRead) e.State = CoreWebView2PermissionState.Allow;
+                };
+                f.Wv.ProcessFailed += (o, e) =>
+                {
+                    var kind = e.ProcessFailedKind;
+                    Program.Log(new Exception("WebView2 process failed (note window): " + kind));
+                    if (kind == CoreWebView2ProcessFailedKind.RenderProcessExited || kind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                        BeginInvoke(new Action(() =>
+                        {                                       // its page is gone: the window opens again on the note as saved
+                            if (f.Dead) return;
+                            string id = f.NoteId;
+                            CloseFloat(f, false);
+                            After(800, () => { if (webReady && !floats.ContainsKey(id)) { floatsBack.Add(id); Post("floatOpen", id); } });
+                        }));
+                    else if (kind == CoreWebView2ProcessFailedKind.GpuProcessExited) BeginInvoke(new Action(f.Redraw));
+                };
+                f.Wv.Navigate(Origin + "index.html");
+            }
+            catch (Exception ex)
+            {
+                Program.Log(ex);
+                CloseFloat(f, false);
+                Post("toast", "메모를 창으로 띄우지 못했어요");
+            }
+        }
+
+        // From a note's window: only what such a window does - its own note's saves, its pictures and links, the window itself
+        void FloatMessage(FloatForm f, string cmd, string a)
+        {
+            if (f.Dead) return;
+            switch (cmd)
+            {
+                case "ready": f.Ready = true; if (Form.ActiveForm == f) f.TakeKeys(); break;
+                case "saveNote":
+                    {
+                        string id = Cut(ref a);
+                        if (id != f.NoteId || !SafeId(id)) break;
+                        string file = Path.Combine(NotesDir, id + ".html");
+                        KeepBeforeShrink(file, a);
+                        saver.Write(file, a);
+                        saver.MirrorWrite(id, a);
+                        Post("noteChanged", id + SEP + a);     // the app's page: the list's preview, the board, the note if it's open there
+                        break;
+                    }
+                case "saveImg": SaveImg(a); break;
+                case "readNote":                                 // its note shown blank: read again from the file
+                    {
+                        if (a != f.NoteId || !SafeId(a)) break;
+                        string file = Path.Combine(NotesDir, a + ".html"), text = null;
+                        saver.Flush(2000);
+                        try { if (File.Exists(file)) text = NoteFiles.Strip(NoteFiles.ReadShared(file)); }
+                        catch (Exception ex) { Program.Log(ex); f.Post("noteBody", a + SEP + "\u0001"); break; }
+                        f.Post("noteBody", text == null ? a : a + SEP + text);
+                        break;
+                    }
+                case "jsError": if (jsErrors++ < 50) Program.Log(new Exception("page (note window): " + a)); break;
+                case "drag": FloatDrag(f, HTCAPTION); break;
+                case "resize": FloatDrag(f, EdgeHit(a)); break;
+                case "min": Native.ShowWindow(f.Handle, 6 /*SW_MINIMIZE*/); break;
+                case "close": CloseFloat(f, true); break;        // its last keys came just before
+                case "floatMain": Summon(f.NoteId); break;       // ↗ the note in the app window (this one stays)
+                case "top": f.SetTop(a == "1"); RememberFloat(f); break;
+                case "theme":
+                    f.BackColor = a == "dark" ? Color.FromArgb(0x0F, 0x1A, 0x33) : Color.White;   // = --paper
+                    if (f.Ctl != null) { try { f.Ctl.DefaultBackgroundColor = f.BackColor; } catch { } }
+                    break;
+                case "title": f.Text = (a.Length > 0 ? a : "제목 없음") + " - Super Speed Note"; break;   // the taskbar button
+                case "openUrl": OpenUrl(a); break;
+                case "clip":
+                    {
+                        int n;
+                        if (!int.TryParse(Cut(ref a), out n) || n < 0 || n > a.Length) break;
+                        SetClipboard(a.Substring(0, n), a.Substring(n));
+                        break;
+                    }
+                case "flushed": f.FlushWait = false; break;
+            }
+        }
+
+        void FloatDrag(FloatForm f, int hit)
+        {
+            if (f.WindowState != FormWindowState.Normal) return;
+            Native.POINT p;
+            Native.GetCursorPos(out p);
+            Native.ReleaseCapture();
+            Native.PostMessage(f.Handle, WM_NCLBUTTONDOWN, (IntPtr)hit, (IntPtr)((p.Y << 16) | (p.X & 0xFFFF)));
+        }
+
+        // the app's page on what its notes in windows are called and look like now: "id\ttitle\tcolour" lines, then the look
+        void SyncFloats(string a)
+        {
+            string lines = Cut(ref a), look = a;
+            foreach (string line in lines.Split('\n'))
+            {
+                string[] p = line.Split('\t');
+                FloatForm f;
+                if (p.Length >= 3 && floats.TryGetValue(p[0], out f)) f.Post("floatMeta", p[1] + SEP + p[2] + SEP + look);
+            }
+        }
+
+        // their pages save what they hold now ("flush" -> "flushed"); then, or after a second at most
+        void FlushFloats(List<FloatForm> list, Action then)
+        {
+            var wait = list.Where(f => !f.Dead && f.Ready && f.Wv != null).ToList();
+            foreach (FloatForm f in wait) { f.FlushWait = true; f.Post("flush"); }
+            if (wait.Count == 0) { then(); return; }
+            int t0 = Environment.TickCount;
+            var t = new System.Windows.Forms.Timer { Interval = 30 };
+            t.Tick += (s, e) =>
+            {
+                if (wait.Any(f => f.FlushWait && !f.Dead) && unchecked(Environment.TickCount - t0) < 1000) return;
+                t.Stop(); t.Dispose();
+                then();
+            };
+            t.Start();
+        }
+
+        // forget: closed by hand (or its note deleted) - not to open again with the app
+        void CloseFloat(FloatForm f, bool forget)
+        {
+            if (f.Dead) return;
+            if (forget) { var d = LoadFloatList(); if (d.Remove(f.NoteId)) SaveFloatList(d); }
+            else RememberFloat(f);
+            f.Dead = true;
+            if (f.IsHandleCreated) FloatHandles.Remove(f.Handle);
+            FloatForm now;
+            if (floats.TryGetValue(f.NoteId, out now) && now == f) floats.Remove(f.NoteId);
+            try { if (f.Ctl != null) f.Ctl.Close(); } catch { }
+            f.Ctl = null; f.Wv = null;
+            try { f.Close(); f.Dispose(); } catch (Exception ex) { Program.Log(ex); }
+            if (!finished) PostFloats();
+        }
+
+        void CloseAllFloats()                                   // the app closes / goes to standby: they open again with it
+        {
+            foreach (FloatForm f in floats.Values.ToList()) CloseFloat(f, false);
+        }
+
+        void ForgetFloat(string id)                             // its note deleted
+        {
+            FloatForm f;
+            if (floats.TryGetValue(id, out f)) CloseFloat(f, true);
+            else { var d = LoadFloatList(); if (d.Remove(id)) SaveFloatList(d); }
+        }
+
+        void SaveImg(string a)
+        {
+            string name = Cut(ref a);
+            if (!SafeName(name)) return;
+            Directory.CreateDirectory(ImagesDir);
+            File.WriteAllBytes(Path.Combine(ImagesDir, name), Convert.FromBase64String(a));
         }
 
         // ---------- helpers ----------
@@ -4143,6 +4461,127 @@ namespace SuperSpeedNote
             using (var f = new Font("Malgun Gothic", 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel))
             using (var sf = new StringFormat(StringFormat.GenericTypographic) { LineAlignment = StringAlignment.Center })
                 g.DrawString("빠른 메모", f, Brushes.White, new RectangleF(34 * s, 0, cs.Width, 34 * s), sf);
+        }
+    }
+
+    // A note in a window of its own (MainForm.OpenFloat): frameless like the quick memo, but with a page of its own and
+    // a taskbar button (it stays open while you work elsewhere, so Alt+Tab finds it).
+    sealed class FloatForm : Form
+    {
+        public readonly string NoteId;
+        public CoreWebView2Controller Ctl;
+        public CoreWebView2 Wv;
+        public string Boot;                       // its /boot.js: the note and the settings, as the app's page had them
+        public bool Ready, Dead, FlushWait;
+        public bool NoActivate;                   // opened again with the app: it appears without taking the keys
+
+        protected override bool ShowWithoutActivation { get { return NoActivate; } }
+
+        // on top of other programs: set here, not with TopMost (which brings the window forward and takes the keys)
+        public bool OnTop;
+        public void SetTop(bool on)
+        {
+            OnTop = on;
+            if (IsHandleCreated) Native.SetWindowPos(Handle, (IntPtr)(on ? -1 : -2) /*HWND_TOPMOST / NOTOPMOST*/, 0, 0, 0, 0, 0x0013 /*NOSIZE|NOMOVE|NOACTIVATE*/);
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                if (OnTop) cp.ExStyle |= 0x8;     // WS_EX_TOPMOST from the start
+                return cp;
+            }
+        }
+
+        public FloatForm(string id)
+        {
+            NoteId = id;
+            FormBorderStyle = FormBorderStyle.Sizable;
+            ShowInTaskbar = true;
+            StartPosition = FormStartPosition.Manual;
+            AutoScaleMode = AutoScaleMode.None;
+            MinimumSize = new Size(220, 140);
+            DoubleBuffered = true;
+            Text = "Super Speed Note";
+        }
+
+        public void Post(string cmd, string arg = null)
+        {
+            if (Wv == null || Dead) return;
+            try { Wv.PostWebMessageAsString(arg == null ? cmd : cmd + '\x1f' + arg); } catch { }
+        }
+
+        public void TakeKeys()
+        {
+            if (Ctl == null) return;
+            try { Ctl.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); } catch { }
+        }
+
+        public void Redraw()
+        {
+            if (Ctl == null) return;
+            try
+            {
+                Ctl.IsVisible = false; Ctl.IsVisible = true;
+                if (WindowState != FormWindowState.Minimized) Ctl.Bounds = new Rectangle(Point.Empty, ClientSize);
+                Ctl.NotifyParentWindowPositionChanged();
+            }
+            catch { }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            var m = new Native.MARGINS { Left = 1, Right = 1, Top = 1, Bottom = 1 };   // keeps the drop shadow
+            try { Native.DwmExtendFrameIntoClientArea(Handle, ref m); } catch { }
+            int round = 2;
+            try { Native.DwmSetWindowAttribute(Handle, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, ref round, 4); } catch { }
+            Native.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0027 /*FRAMECHANGED|NOMOVE|NOSIZE|NOZORDER*/ | 0x0010);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0083) { m.Result = IntPtr.Zero; return; }   // WM_NCCALCSIZE: the whole window is client area
+            if (m.Msg == 0x02E0)                                        // WM_DPICHANGED: dragged to another screen - take the suggested size
+            {
+                var r = (Native.RECT)Marshal.PtrToStructure(m.LParam, typeof(Native.RECT));
+                Native.SetWindowPos(Handle, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, 0x0014 /*NOZORDER|NOACTIVATE*/);
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (Ctl == null || WindowState == FormWindowState.Minimized) return;
+            try { Ctl.Bounds = new Rectangle(Point.Empty, ClientSize); } catch { }
+        }
+
+        protected override void OnMove(EventArgs e)
+        {
+            base.OnMove(e);
+            if (Ctl != null) { try { Ctl.NotifyParentWindowPositionChanged(); } catch { } }
+        }
+
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            TakeKeys();                           // clicked on, Alt+Tab: the keys go into the note
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(BackColor);
+            if (Ctl != null) return;
+            // until its page is there (a moment): the bar it will have
+            float s = DeviceDpi / 96f;
+            bool dark = BackColor.GetBrightness() < 0.5f;
+            using (var bar = new SolidBrush(dark ? Color.FromArgb(0x05, 0x0C, 0x1F) : Color.FromArgb(0x0A, 0x15, 0x32)))   // = --top
+                e.Graphics.FillRectangle(bar, 0, 0, ClientSize.Width, (int)Math.Round(34 * s));
         }
     }
 }

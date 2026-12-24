@@ -51,6 +51,10 @@ if (HOST) window.chrome.webview.addEventListener('message', e => {
       else if (arg === 'close' || arg === 'main') quickEnd(arg);
       else if (arg === 'focus') refocus();
       break;
+    case 'floats': onFloats(arg); break;           // notes open in windows of their own (24b-float)
+    case 'floatOpen': onFloatOpen(arg); break;
+    case 'floatMeta': onFloatMeta(arg); break;
+    case 'noteChanged': onNoteChanged(arg); break;
     case 'ping': host.send('pong'); break;        // the app checks the page still answers
     case 'paint': {                               // the app window lifts its picture once the page is drawn at its size (arg: "w h scale")
       const [w, h, sc] = arg.split(' ').map(Number), tok = arg.split(' ')[3] || '';   // tok: which window asked

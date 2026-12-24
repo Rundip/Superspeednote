@@ -27,6 +27,7 @@ js/21-modal.js
 js/22-send-out.js
 js/23-palette.js
 js/24-quick-memo.js
+js/24b-float.js
 js/25-trash.js
 js/26-switcher.js
 js/27-hotkeys.js

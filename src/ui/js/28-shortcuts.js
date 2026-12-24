@@ -54,6 +54,7 @@ const ACTIONS = [
 const ACT = new Map(ACTIONS.map(a => [a.id, a]));
 function syncQuitLabel() { ACT.get('quit').n = startMode() === 'off' ? '끄기 (완전 종료)' : '끄기 (단축키는 계속 대기)'; }
 const QUICK_OK = new Set(['find', 'save', 'zoomIn', 'zoomOut', 'zoomReset', 'help', 'theme', 'palette', 'sendPaste', 'sendCopy']);
+const FLOAT_OK = new Set(['find', 'save', 'zoomIn', 'zoomOut', 'zoomReset', 'help']);   // a note's own window (24b-float)
 // keys that keep their meaning everywhere (copy, undo, open n-th note, ...): they can't be reassigned
 const FIXED_KEYS = (() => {
   const m = new Map(), C = 2, S = 4, A = 1;

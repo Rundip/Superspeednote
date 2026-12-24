@@ -92,6 +92,7 @@ function noteMenu(id, x, y, inList) {            // inList: a row of the memo li
     { label: '이름 바꾸기', icon: 'i-edit', kbd: 'F2', action: () => (view === 'board' ? renameInline(id) : openNote(id, { focusTitle: true })) },
     { label: n.hotkey ? `단축키 변경 (${n.hotkey.label})` : '전역 단축키 지정…', icon: 'i-key', action: () => setNoteHotkey(id) },
     { label: n.pinned ? '고정 해제' : '맨 앞에 고정', icon: 'i-pin', action: () => togglePin(id) },
+    ...(HOST ? [{ label: floating.has(id) ? '띄운 창으로 가기' : '창으로 띄우기', icon: 'i-ontop', action: () => floatNote(id) }] : []),
     { colors: true, value: n.color, pick: c => setColor(id, c) },
     { sep: true },
     { label: '복사', icon: 'i-copy', kbd: here ? '' : 'Ctrl+C', action: () => copyNote(id) },

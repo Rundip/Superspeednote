@@ -626,6 +626,16 @@ body.quick .tgrip{left:-26px;top:-22px}
 body.quick .tbar.r{right:-20px}
 body.quick .rz{display:block}
 body.quick .rz.t{top:0;height:3px}
+/* a note in a window of its own (24b-float): the quick memo's look, its name and colour in the bar */
+.qb-dot,.qb-btn.top{display:none}
+body.float #quickBar>.i{display:none}
+body.float #quickBar{box-shadow:inset 0 -2px 0 var(--nc,#1e3a8a)}
+body.float .qb-dot{display:block;width:9px;height:9px;border-radius:50%;flex:none;background:var(--nc,#1e3a8a);box-shadow:0 0 0 1.5px rgba(255,255,255,.55)}
+body.float .qb-t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;letter-spacing:0}
+body.float .qb-hint{min-width:8px}
+body.float .qb-btn.top{display:grid;color:rgba(255,255,255,.5)}
+body.float .qb-btn.top.on{color:#9cc0ff}
+body.float .qb-btn.top:hover{color:#fff}
 /* the search window on its own, over another program */
 body.pal-pop{background:var(--menu)}
 body.pal-pop #app{visibility:hidden}   /* not content-visibility: Chromium could keep it hidden after the class went (an all-navy app window) */

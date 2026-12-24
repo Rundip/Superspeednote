@@ -10,10 +10,13 @@ app.classList.toggle('home-list', listHome());
 $('#appVer').textContent = 'v' + (boot.version || '');
 $('#btnTop').classList.toggle('on', !!st.onTop);
 $('#btnTop').title = `항상 위에 표시 · ${st.onTop ? '켜짐' : '꺼짐'}`;
-if (listHome() && S.notes.length) showList();
+if (FLOAT) floatStart();                           // a note in a window of its own: just that note (24b-float)
+else if (listHome() && S.notes.length) showList();
 else { renderBoard(); boardSearch.focus({ preventScroll: true }); }
 host.send('ready');
 if (BOOT_FAILED) bootFailed();
+if (FLOAT) host.send('theme', st.theme);          // nothing else here is the window's to say (hotkeys, start-up, the list)
+else {
 warmSearch();
 host.send('closeToTray', st.closeToTray ? '1' : '0');
 host.send('quickCorner', st.quickCorner || 'br');
@@ -33,6 +36,7 @@ if (HOST && !st.startupChosen) {
 if (recovered) { stateDirty = true; flushState(); setTimeout(() => toast('메모 목록 파일이 손상돼 직전 사본으로 복구했어요'), 600); }
 else if (adopted) { stateDirty = true; flushState(); }   // notes the list had lost: written back into it at once
 else saveMeta();
+}
 setInterval(() => {                                // "3분 전" labels
   if (view !== 'board' || document.hidden) return;
   const byId = new Map(S.notes.map(n => [n.id, n]));

@@ -11,14 +11,15 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (quickOn) {                                    // the little memo window: no switching notes or views
-    if (act && QUICK_OK.has(act.id)) { e.preventDefault(); act.run(); return; }
+    if (act && (FLOAT ? FLOAT_OK : QUICK_OK).has(act.id)) { e.preventDefault(); act.run(); return; }
     if (act && act.id === 'closeView') { e.preventDefault(); $('#qbClose').click(); return; }
     if (act || (mod && /^Digit[1-9]$/.test(code))) {
       e.preventDefault();
-      if (now() - quickNag > 3000) { quickNag = now(); toast('빠른 메모에서는 쓸 수 없는 키예요 · ↗ 앱에서 이어서 쓰기'); }
+      if (now() - quickNag > 3000) { quickNag = now(); toast(FLOAT ? '메모 창에서는 쓸 수 없는 키예요 · ↗ 앱에서 열기' : '빠른 메모에서는 쓸 수 없는 키예요 · ↗ 앱에서 이어서 쓰기'); }
       return;
     }
-    if (e.key === 'Escape') { e.preventDefault(); if (findOpen) findClose(); else $('#qbClose').click(); }   // tables, menus, a picked object took theirs already
+    // tables, menus, a picked object took theirs already; a note's own window stays open (Ctrl+W / X closes it)
+    if (e.key === 'Escape') { e.preventDefault(); if (findOpen) findClose(); else if (!FLOAT) $('#qbClose').click(); }
     return;
   }
   if (act) { e.preventDefault(); act.run(); return; }

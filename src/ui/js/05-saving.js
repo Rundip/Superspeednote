@@ -16,7 +16,7 @@ function flushNote() {
   staleCards.add(cur); staleRows.add(cur);
   saveStateSoon();
   setSave(false);
-  renderSidebarSoon();
+  if (FLOAT) floatHead(); else renderSidebarSoon();
 }
 function saveStateSoon() { stateDirty = true; clearTimeout(stateT); stateT = setTimeout(flushState, 300); }
 // The list goes out first and always: a note that can't be written as it is goes as its plain fields, and nothing
@@ -34,8 +34,10 @@ function flushState() {
     try { json = JSON.stringify({ v: S.v || 1, notes: S.notes.filter(n => n && n.id).map(plainNote), settings: JSON.parse(JSON.stringify(S.settings || {})), lastOpen: S.lastOpen || null }); }
     catch (e2) { reportError('saveState fallback', e2); stateDirty = true; return; }
   }
+  if (FLOAT) return;                              // a note's own window: the app's page keeps the list
   host.send('saveState', json);
   try { saveMeta(); } catch (e) { reportError('saveMeta', e); }
+  floatSync();
 }
 function reportError(where, e) { try { host.send('jsError', where + ': ' + (e && (e.stack || e.message) || e)); } catch (x) { /* nothing more to do */ } }
 window.addEventListener('error', e => reportError('error', e.error || e.message));
