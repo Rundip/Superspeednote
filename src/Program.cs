@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.23";
+        public const string Version = "1.8.24";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -399,6 +399,13 @@ namespace SuperSpeedNote
                     RedrawWeb(); pingAt = 0;
                     foreach (FloatForm f in floats.Values.ToList()) { f.Redraw(); if (Form.ActiveForm == f) f.TakeKeys(); }
                     if (popShown && !Screens.Reachable(pop.Bounds)) ReleasePop();   // its screen is gone (it can't be moved: closed)
+                    // a screen is back (after Windows has put its own windows in order): what had to leave it goes home
+                    After(1000, () =>
+                    {
+                        Screens.Back(this);
+                        if (quick != null && quick.Visible) Screens.Back(quick);
+                        foreach (FloatForm f in floats.Values.ToList()) Screens.Back(f);
+                    });
                 }));
             }
             catch { }
@@ -820,15 +827,17 @@ namespace SuperSpeedNote
             }
             catch { }
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-            if (r.Width >= 300 && r.Height >= 200) { if (!Screens.Reachable(r)) r = Screens.Fit(r, Screen.FromRectangle(r).WorkingArea); }
+            Rectangle home = r;
+            if (r.Width >= 300 && r.Height >= 200) r = Screens.In(r);
             else
             {
                 float scale;
                 using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
                 int w = Math.Min((int)(1180 * scale), wa.Width - 40), h = Math.Min((int)(760 * scale), wa.Height - 40);
-                r = new Rectangle(wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - h) / 2, w, h);
+                home = r = new Rectangle(wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - h) / 2, w, h);
             }
             Bounds = r;
+            if (home != r) Screens.Away(this, home);
         }
 
         void SaveBounds()
@@ -840,7 +849,9 @@ namespace SuperSpeedNote
                 if (r.Width < 200 || r.Height < 150) return;
                 // maximized, then sent to another screen (Win+Shift+arrow): the place to go back to is still on the first one,
                 // and it would open there next time
-                if (WindowState == FormWindowState.Maximized) r = Screens.On(r, Screen.FromHandle(Handle));
+                Rectangle home = Screens.HomeOf(this, r);   // (only moved in while its screen is away: it belongs there still)
+                if (home != r) r = home;
+                else if (WindowState == FormWindowState.Maximized) r = Screens.On(r, Screen.FromHandle(Handle));
                 File.WriteAllText(Path.Combine(Program.LocalDir, "window.txt"),
                     r.X + "," + r.Y + "," + r.Width + "," + r.Height + "," + (WindowState == FormWindowState.Maximized ? "1" : "0"));
             }
@@ -937,6 +948,7 @@ namespace SuperSpeedNote
             ApplyStartMaximized();
             EnsureWeb();
             if (WindowState == FormWindowState.Minimized) Native.ShowWindow(Handle, 9 /*SW_RESTORE*/);
+            Screens.Back(this);
             Screens.Keep(this);                           // (its screen unplugged while it was in the tray)
             ForceForeground(Handle);
             if (ctl != null) { try { ctl.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); } catch { } }
@@ -2929,7 +2941,7 @@ namespace SuperSpeedNote
         {
             if (f.Dead || f.WindowState == FormWindowState.Minimized) return;
             var d = LoadFloatList();
-            Rectangle b = f.Bounds;
+            Rectangle b = Screens.HomeOf(f, f.Bounds);
             d[f.NoteId] = b.X + "," + b.Y + "," + b.Width + "," + b.Height + "," + (f.OnTop ? "1" : "0");
             SaveFloatList(d);
         }
@@ -2954,6 +2966,15 @@ namespace SuperSpeedNote
         }
 
         void PostFloats() { Post("floats", string.Join(",", floats.Keys)); }
+
+        // where a note's window goes if its screen is away: windows that stood side by side there, one a step down from the other
+        Rectangle InSight(Rectangle home)
+        {
+            Rectangle r = Screens.In(home);
+            for (int i = 0; i < MaxFloats && r != home && floats.Values.Any(o => o.Location == r.Location); i++)
+                r = Screens.Fit(new Rectangle(r.X - 26, r.Y + 26, r.Width, r.Height), Screen.FromRectangle(r).WorkingArea);
+            return r;
+        }
 
         // id, the list as the page keeps it for just this note (+ the settings), the note itself
         void OpenFloat(string id, string state, string body)
@@ -2983,7 +3004,8 @@ namespace SuperSpeedNote
                 }
             }
             catch { r = Rectangle.Empty; }
-            if (r.Width >= 200 && r.Height >= 120) { if (!Screens.Reachable(r)) r = Screens.Fit(r, Screen.FromRectangle(r).WorkingArea); }
+            Rectangle home = r;
+            if (r.Width >= 200 && r.Height >= 120) r = InSight(r);
             else
             {                                                   // new: beside the pointer, each one a step down from the last
                 Point c = Cursor.Position;
@@ -2993,7 +3015,7 @@ namespace SuperSpeedNote
                 float k = dx / 96f;
                 int w = Math.Min((int)(340 * k), wa.Width), h = Math.Min((int)(400 * k), wa.Height), step = (int)(26 * k) * (floats.Count % 6);
                 int x = Math.Max(wa.Left, Math.Min(c.X - w / 2 + step, wa.Right - w)), y = Math.Max(wa.Top, Math.Min(c.Y - (int)(20 * k) + step, wa.Bottom - h));
-                r = new Rectangle(x, y, w, h);
+                home = r = new Rectangle(x, y, w, h);
             }
             f = new FloatForm(id) { Bounds = r, OnTop = top, BackColor = quickBg, Icon = appIcon, NoActivate = back };
             f.Boot = "window.__SSN__={host:true,edge:" + (Corners.Cut ? "true" : "false") + ",float:{id:" + Json(id) + ",top:" + (top ? "true" : "false") + "},version:" + Json(Program.Version)
@@ -3009,6 +3031,7 @@ namespace SuperSpeedNote
             f.Activated += (o, e) => lastExternal = f.Handle;   // (the hook hears other programs only) where "find & paste" puts a line
             floats[id] = f;
             f.Show();
+            if (home != r) Screens.Away(f, home);
             FloatHandles.Add(f.Handle);
             if (!back) ForceForeground(f.Handle);
             RememberFloat(f);
@@ -4354,6 +4377,36 @@ namespace SuperSpeedNote
             return new Rectangle(Math.Max(wa.Left, Math.Min(r.X, wa.Right - w)), Math.Max(wa.Top, Math.Min(r.Y, wa.Bottom - h)), w, h);
         }
 
+        public static Rectangle In(Rectangle r) { return Reachable(r) ? r : Fit(r, Screen.FromRectangle(r).WorkingArea); }
+
+        // A window moved in because its screen isn't there - unplugged, the laptop out of its dock, or with several screens one
+        // that wakes later than the app starts with Windows: where it belongs, and where it was put meanwhile. Left there
+        // untouched it is remembered as still belonging to its own place, and goes back when that screen is there again.
+        static readonly ConditionalWeakTable<Form, Rectangle[]> away = new ConditionalWeakTable<Form, Rectangle[]>();   // {its own place, where it was put}
+        public static void Away(Form f, Rectangle home)
+        {
+            away.Remove(f);
+            if (home != f.Bounds) away.Add(f, new[] { home, f.Bounds });
+        }
+        public static Rectangle HomeOf(Form f, Rectangle now)
+        {
+            Rectangle[] a;
+            return away.TryGetValue(f, out a) && a[1] == now ? a[0] : now;
+        }
+        public static void Back(Form f)
+        {
+            if (f.IsDisposed || f.WindowState == FormWindowState.Minimized) return;
+            bool max = f.IsHandleCreated && Native.IsZoomed(f.Handle);
+            if (max && !f.Visible) return;                       // (in the tray: when it is shown)
+            Rectangle now = max ? f.RestoreBounds : f.Bounds, home = HomeOf(f, now);
+            if (home == now || !Reachable(home)) return;
+            if (max) Native.ShowWindow(f.Handle, 9 /*SW_RESTORE*/);
+            f.Bounds = home;
+            if (f.Bounds != home) f.Bounds = home;               // (that screen has another scale: Windows resized it on the way)
+            if (max) Native.ShowWindow(f.Handle, 3 /*SW_MAXIMIZE*/);
+            away.Remove(f);
+        }
+
         public static Rectangle On(Rectangle r, Screen to)       // the same place on that screen
         {
             Screen from = Screen.FromRectangle(r);
@@ -4368,7 +4421,9 @@ namespace SuperSpeedNote
             bool max = Native.IsZoomed(f.Handle);
             if (max ? Native.MonitorFromWindow(f.Handle, 0 /*none if on none*/) != IntPtr.Zero : Reachable(f.Bounds)) return;
             if (max) Native.ShowWindow(f.Handle, 9 /*SW_RESTORE*/);
+            Rectangle home = HomeOf(f, f.Bounds);
             f.Bounds = Fit(f.Bounds, Screen.FromHandle(f.Handle).WorkingArea);
+            Away(f, home);
             if (max) Native.ShowWindow(f.Handle, 3 /*SW_MAXIMIZE*/);
         }
         public static void KeepSoon(Form f) { try { f.BeginInvoke(new Action(() => Keep(f))); } catch { } }   // (once it has settled: a restore is still on its way)
