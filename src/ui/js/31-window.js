@@ -3,7 +3,7 @@ let dragArm = null;
 document.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   const rz = e.target.closest('.rz');
-  if (rz) { e.preventDefault(); host.send(e.detail === 2 ? 'stretch' : 'resize', rz.dataset.edge); return; }   // double-click: stretch that way
+  if (rz) { e.preventDefault(); host.send(e.detail === 2 ? 'stretch' : 'resize', rz.dataset.edge); return; }   // double-click: over the whole height / width (a corner: both)
   const d = e.target.closest('[data-drag]');
   if (!d || e.target.closest('button,input,select,a,label,.search')) return;
   if (e.detail === 2 && d.id === 'titlebar') { host.send('max'); return; }

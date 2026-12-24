@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.25";
+        public const string Version = "1.8.26";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -878,7 +878,8 @@ namespace SuperSpeedNote
             return HTCAPTION;
         }
 
-        // ---------- double-click a window edge: stretch it to the screen that way, again: back ----------
+        // ---------- double-click a window edge: stretch it over the screen, again: back ----------
+        // The top or bottom edge: the whole height; a side: the whole width; a corner: both.
         // One record per window (main / quick memo). "Back" only applies while the window is exactly where the
         // stretch left it, on the same screen: once it was moved, snapped or resized, a double-click stretches again.
         internal sealed class StretchState
@@ -887,6 +888,11 @@ namespace SuperSpeedNote
             public readonly bool[] On = new bool[4];
             public Rectangle Result;
             public string Screen;
+            public Size Before(Rectangle now)             // its size without the stretching
+            {
+                if (now != Result) return now.Size;
+                return new Size((On[2] ? From[2] : now.Right) - (On[0] ? From[0] : now.Left), (On[3] ? From[3] : now.Bottom) - (On[1] ? From[1] : now.Top));
+            }
         }
         readonly StretchState stretchMain = new StretchState(), stretchQuick = new StretchState();
         string lastEdge;                                // (a note's window has a record of its own: FloatForm.Stretched)
@@ -914,10 +920,11 @@ namespace SuperSpeedNote
             Rectangle b = f.Bounds, wa = scr.WorkingArea;
             if (b != st.Result || scr.DeviceName != st.Screen) Array.Clear(st.On, 0, 4);   // moved / resized since: nothing to put back
             int[] cur = { b.Left, b.Top, b.Right, b.Bottom }, lim = { wa.Left, wa.Top, wa.Right, wa.Bottom };
-            bool[] on = { edge.IndexOf('l') >= 0, edge.IndexOf('t') >= 0, edge.IndexOf('r') >= 0, edge.IndexOf('b') >= 0 };
+            bool wide = edge.IndexOfAny(new[] { 'l', 'r' }) >= 0, high = edge.IndexOfAny(new[] { 't', 'b' }) >= 0;
+            bool[] on = { wide, high, wide, high };        // the edge across goes too
             bool atLimit = true, any = false;
             for (int i = 0; i < 4; i++) if (on[i]) { if (cur[i] != lim[i]) atLimit = false; if (st.On[i]) any = true; }
-            bool back = atLimit && any;                   // every clicked edge already stretched: put them back
+            bool back = atLimit && any;                   // stretched that way already: put back
             int[] next = (int[])cur.Clone();
             for (int i = 0; i < 4; i++)
             {
@@ -1765,7 +1772,8 @@ namespace SuperSpeedNote
                 try
                 {
                     float s = quick.Scale96 > 0 ? quick.Scale96 : 1f;
-                    File.WriteAllText(Path.Combine(Program.LocalDir, "quick.txt"), (int)(quick.Width / s) + "," + (int)(quick.Height / s));
+                    Size sz = stretchQuick.Before(quick.Bounds);   // (stretched over the screen: the next memo is a small one again)
+                    File.WriteAllText(Path.Combine(Program.LocalDir, "quick.txt"), (int)(sz.Width / s) + "," + (int)(sz.Height / s));
                 }
                 catch { }
                 HideVeil(quickVeil);
