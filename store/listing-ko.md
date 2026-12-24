@@ -116,7 +116,7 @@ Update 1.8.27: no new capabilities or permissions. Changes since 1.6.6: any note
 
 No account or sign-in is needed. Try: press Ctrl+Alt+F in any app (e.g. Notepad) to open the search window, type a word from a note and press Enter to paste that line back. Ctrl+Alt+M opens a quick memo in the screen corner; press it again to close. The app has no network communication.
 
-## 스크린샷 (store\screenshots 폴더, 1920×1080 PNG · 가상의 예시 데이터, 2026-12-23 1.8.19 화면으로 새로 찍음)
+## 스크린샷 (store\screenshots 폴더, 1920×1080 PNG · 가상의 예시 데이터, 2026-12-24 1.8.27 화면으로 새로 찍음)
 
 | 파일 | 캡션 (Partner Center 스크린샷 설명) |
 |---|---|
