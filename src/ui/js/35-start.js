@@ -2,6 +2,7 @@
 document.execCommand('defaultParagraphSeparator', false, 'div');
 document.execCommand('styleWithCSS', false, false);
 if (!HOST) app.classList.add('web');
+if (boot.edge) app.classList.add('edge');          // Windows 10: the small windows are cut round, the page draws their edge
 if (firstRun) welcome();
 applyTheme(); applyZoom(); applyFont(); updateSwatches();
 syncQuitLabel(); rebuildKeys(); updateKeyHints();

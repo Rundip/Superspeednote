@@ -609,7 +609,10 @@ body.colrz-drag #editor{user-select:none}
 @media (max-width:680px){.pal-pv{display:none}}
 /* quick memo: just a bar and the page, in a small window in the screen corner */
 #quickBar{display:none}
-body.quick #quickBar{display:flex;align-items:center;gap:7px;height:34px;flex:none;padding:0 4px 0 12px;background:var(--top);color:#fff;cursor:default}
+/* the bar: navy with a little light from the left (MainForm draws the same before the page is there: QuickForm.DrawLook) */
+body.quick #quickBar{display:flex;align-items:center;gap:7px;height:34px;flex:none;padding:0 4px 0 12px;background:linear-gradient(90deg,var(--lit),color-mix(in srgb,var(--lit) 30%,var(--top)) 45%,var(--top) 90%);color:#fff;cursor:default}
+body.quick{--lit:#1c3b85}
+[data-theme=dark].quick{--lit:#10255a}
 #quickBar>.i{width:15px;height:15px;color:#9cc0ff}
 .qb-t{font-weight:750;font-size:12.5px;letter-spacing:.02em;flex:none}
 .qb-hint{flex:1;min-width:0;font-size:11px;color:rgba(255,255,255,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -617,7 +620,12 @@ body.quick #quickBar{display:flex;align-items:center;gap:7px;height:34px;flex:no
 .qb-btn .i{width:15px;height:15px}
 .qb-btn:hover{background:rgba(255,255,255,.13);color:#fff}
 .qb-btn.x:hover{background:#e5484d}
-body.quick #titlebar,body.quick #board,body.quick #sidebar,body.quick #noteHead,body.quick #toolbar,body.quick #status{display:none!important}
+body.quick #titlebar,body.quick #board,body.quick #sidebar,body.quick #noteHead,body.quick #status{display:none!important}
+/* no toolbar, but its find bar (Ctrl+F): a row of its own under the bar, so it never covers the lines it finds */
+body.quick #toolbar{display:contents}
+body.quick #toolbar>*{display:none}
+body.quick #toolbar>#findbar.show{display:flex;position:static;flex:none;height:32px;margin:8px 8px 0;box-shadow:var(--sh-1);animation:pop .12s ease-out}
+body.quick #findbar input{flex:1;min-width:0;width:auto}
 body.quick #pane{background:var(--paper)}
 body.quick #doc{margin:0;border:0;border-radius:0;box-shadow:none}
 body.quick #editor{padding:14px 26px 40vh 30px}   /* room under the text: the line you write in can sit above the bottom */
@@ -626,16 +634,24 @@ body.quick .tgrip{left:-26px;top:-22px}
 body.quick .tbar.r{right:-20px}
 body.quick .rz{display:block}
 body.quick .rz.t{top:0;height:3px}
-/* a note in a window of its own (24b-float): the quick memo's look, its name and colour in the bar */
+body.quick #toasts{left:12px;right:12px;bottom:14px}   /* no status bar to stay clear of */
+/* Windows 10 cuts these windows to rounded corners (Corners in Program.cs, the same 8 px): a fine line along the cut */
+body.edge.quick::after{content:'';position:fixed;inset:0;z-index:210;border:1px solid rgba(16,26,48,.2);border-top-color:transparent;border-radius:8px;pointer-events:none}
+[data-theme=dark].edge.quick::after{border-color:rgba(255,255,255,.13)}
+/* a note in a window of its own (24b-float): the quick memo's look, its name and colour in the bar - lit in that colour */
 .qb-dot,.qb-btn.top{display:none}
 body.float #quickBar>.i{display:none}
-body.float #quickBar{box-shadow:inset 0 -2px 0 var(--nc,#1e3a8a)}
-body.float .qb-dot{display:block;width:9px;height:9px;border-radius:50%;flex:none;background:var(--nc,#1e3a8a);box-shadow:0 0 0 1.5px rgba(255,255,255,.55)}
+body.float{--lit:color-mix(in srgb,var(--nc,#1e3a8a) 52%,var(--top))}
+[data-theme=dark].float{--lit:color-mix(in srgb,var(--nc,#1e3a8a) 38%,var(--top))}
+body.float .qb-dot{display:block;width:9px;height:9px;border-radius:50%;flex:none;margin-right:1px;background:var(--nc,#1e3a8a);box-shadow:0 0 0 1.5px rgba(255,255,255,.75)}
 body.float .qb-t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;letter-spacing:0}
 body.float .qb-hint{min-width:8px}
 body.float .qb-btn.top{display:grid;color:rgba(255,255,255,.5)}
 body.float .qb-btn.top.on{color:#9cc0ff}
 body.float .qb-btn.top:hover{color:#fff}
+/* working elsewhere: just its name, the buttons wait for the mouse */
+body.float .qb-btn{transition:opacity .16s ease,background-color .14s ease,color .14s ease}
+body.float.away:not(:hover) .qb-btn{opacity:0}
 /* the search window on its own, over another program */
 body.pal-pop{background:var(--menu)}
 body.pal-pop #app{visibility:hidden}   /* not content-visibility: Chromium could keep it hidden after the class went (an all-navy app window) */

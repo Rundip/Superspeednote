@@ -6,7 +6,7 @@ const floating = new Set();                       // the app's page: notes open 
 let floatSig = '', floatOnTop = true;
 function floatNote(id) {
   const n = noteById(id);
-  if (!n || !HOST || FLOAT) return;
+  if (!n || !CAN_FLOAT) return;
   if (unread.has(id) || rechecking.has(id)) { toast('이 메모는 지금 창으로 띄울 수 없어요 · 앱을 다시 시작해 보세요'); return; }
   const here = cur === id && view === 'editor';
   if (here) { flushNote(); keepAt(); }            // its last keys and where the caret is: the window opens there
@@ -48,6 +48,7 @@ function onNoteChanged(arg) {
     scroller.scrollTop = top;
     if (at) selRestore(at);
     titlePh(n); stats();
+    if (findOpen) findSoon();                     // its matches were in the old lines
   }
   if (FLOAT) { floatHead(); return; }
   saveStateSoon();
@@ -67,6 +68,8 @@ function floatStart() {
   $('#qbClose').onclick = () => { flushAll(); host.send('close'); };
   $('#qbTop').onclick = () => { floatTop(!floatOnTop); toast(floatOnTop ? '항상 위에 표시해요' : '항상 위에 표시하지 않아요'); };
   floatTop(FLOAT.top !== false, true);
+  const away = () => app.classList.toggle('away', !document.hasFocus());   // you work elsewhere: the bar shows just the name
+  addEventListener('focus', away); addEventListener('blur', away); away();
   if (n) openNote(n.id);
   floatHead();
 }

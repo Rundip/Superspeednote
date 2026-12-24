@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.20";
+        public const string Version = "1.8.21";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -854,7 +854,7 @@ namespace SuperSpeedNote
         // ---------- double-click a window edge: stretch it to the screen that way, again: back ----------
         // One record per window (main / quick memo). "Back" only applies while the window is exactly where the
         // stretch left it, on the same screen: once it was moved, snapped or resized, a double-click stretches again.
-        sealed class StretchState
+        internal sealed class StretchState
         {
             public readonly int[] From = new int[4];      // left, top, right, bottom before that edge was stretched
             public readonly bool[] On = new bool[4];
@@ -862,27 +862,27 @@ namespace SuperSpeedNote
             public string Screen;
         }
         readonly StretchState stretchMain = new StretchState(), stretchQuick = new StretchState();
-        string lastEdge;
+        string lastEdge;                                // (a note's window has a record of its own: FloatForm.Stretched)
         int lastEdgeTick;
         Point lastEdgePt;
 
         // The page sees the double-click only if the first click's resize loop left it the button-up; catch it here too.
-        void EdgeDown(string edge)
+        void EdgeDown(string edge, FloatForm note = null)
         {
             Point p = Cursor.Position;
             Size dz = SystemInformation.DoubleClickSize;
             bool dbl = edge == lastEdge && (uint)unchecked(Environment.TickCount - lastEdgeTick) <= (uint)SystemInformation.DoubleClickTime
                 && Math.Abs(p.X - lastEdgePt.X) <= dz.Width && Math.Abs(p.Y - lastEdgePt.Y) <= dz.Height;
             lastEdge = edge; lastEdgeTick = Environment.TickCount; lastEdgePt = p;
-            if (dbl) Stretch(edge); else BeginDrag(EdgeHit(edge));
+            if (dbl) Stretch(edge, note); else if (note != null) FloatDrag(note, EdgeHit(edge)); else BeginDrag(EdgeHit(edge));
         }
 
-        void Stretch(string edge)
+        void Stretch(string edge, FloatForm note = null)
         {
             lastEdge = null;
-            Form f = quickShown ? (Form)quick : this;     // the quick memo stretches itself
+            Form f = note != null ? note : quickShown ? (Form)quick : this;   // the quick memo stretches itself
             if (string.IsNullOrEmpty(edge) || Native.IsZoomed(f.Handle) || f.WindowState == FormWindowState.Minimized) return;
-            StretchState st = f == this ? stretchMain : stretchQuick;
+            StretchState st = note != null ? note.Stretched : f == this ? stretchMain : stretchQuick;
             Screen scr = Screen.FromHandle(f.Handle);
             Rectangle b = f.Bounds, wa = scr.WorkingArea;
             if (b != st.Result || scr.DeviceName != st.Screen) Array.Clear(st.On, 0, 4);   // moved / resized since: nothing to put back
@@ -908,6 +908,7 @@ namespace SuperSpeedNote
             }
             f.Bounds = Rectangle.FromLTRB(next[0], next[1], next[2], next[3]);
             st.Result = f.Bounds; st.Screen = scr.DeviceName;
+            if (note != null) RememberFloat(note);
         }
 
         // ---------- show / hide / focus ----------
@@ -1214,6 +1215,7 @@ namespace SuperSpeedNote
                 Size cs = f.ClientSize;
                 if (cs.Width < 2 || cs.Height < 2 || !f.Visible) return;
                 if (v == null) v = NewVeil(f);
+                if (f is QuickForm) Corners.Shape(v.Handle, cs, Corners.Scale(f.Handle));   // cut as the memo under it (Windows 10)
                 if (pic != null && pic.Size == cs) { if (v.Pic != null && v.Pic != pic) v.Pic.Dispose(); v.Pic = pic; v.Tint = Color.Empty; }
                 else if (v.Pic == null || v.Pic.Size != cs || v.Tint != f.BackColor)
                 {
@@ -2062,7 +2064,7 @@ namespace SuperSpeedNote
         static string BuildBootScript()
         {
             var sb = new StringBuilder(1 << 16);
-            sb.Append("window.__SSN__={host:true,version:\"").Append(Program.Version).Append("\",state:");
+            sb.Append("window.__SSN__={host:true,floats:true,edge:").Append(Corners.Cut ? "true" : "false").Append(",version:\"").Append(Program.Version).Append("\",state:");
             string state = null, stateBak = null;
             try { if (File.Exists(StatePath)) state = File.ReadAllText(StatePath, Encoding.UTF8); } catch { }
             try { if (File.Exists(StatePath + ".bak")) stateBak = File.ReadAllText(StatePath + ".bak", Encoding.UTF8); } catch { }
@@ -2870,13 +2872,23 @@ namespace SuperSpeedNote
             SaveFloatList(d);
         }
 
-        // the app's page is back (start, standby, a restart of the engine): the windows left open open again
+        // The app's page is back (start, standby, a restart of the engine): the windows left open open again. The app comes
+        // first: they follow a moment later and one after another, so its start never waits for theirs.
         void RestoreFloats()
         {
             PostFloats();
-            var ids = LoadFloatList().Keys.Where(id => !floats.ContainsKey(id)).ToList();
-            foreach (string id in ids) floatsBack.Add(id);
-            if (ids.Count > 0) Post("floatOpen", string.Join(",", ids));
+            int n = 0;
+            foreach (string s in LoadFloatList().Keys.Where(k => !floats.ContainsKey(k)).Take(MaxFloats).ToList())
+            {
+                string id = s;
+                After(700 + 350 * n++, () => FloatAgain(id));
+            }
+        }
+        void FloatAgain(string id)
+        {
+            if (!webReady || finished || quitting || floats.ContainsKey(id)) return;
+            floatsBack.Add(id);
+            Post("floatOpen", id);
         }
 
         void PostFloats() { Post("floats", string.Join(",", floats.Keys)); }
@@ -2889,6 +2901,7 @@ namespace SuperSpeedNote
             FloatForm f;
             if (floats.TryGetValue(id, out f))                  // open already: to the front
             {
+                if (back) return;
                 if (f.WindowState == FormWindowState.Minimized) Native.ShowWindow(f.Handle, 9 /*SW_RESTORE*/);
                 ForceForeground(f.Handle);
                 return;
@@ -2912,14 +2925,15 @@ namespace SuperSpeedNote
             {                                                   // new: beside the pointer, each one a step down from the last
                 Point c = Cursor.Position;
                 Rectangle wa = Screen.FromPoint(c).WorkingArea;
-                float k;
-                using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) k = g.DpiX / 96f;
+                uint dx = 96, dy = 96;
+                try { Native.GetDpiForMonitor(Native.MonitorFromPoint(new Native.POINT { X = c.X, Y = c.Y }, 2), 0, out dx, out dy); } catch { }
+                float k = dx / 96f;
                 int w = Math.Min((int)(340 * k), wa.Width), h = Math.Min((int)(400 * k), wa.Height), step = (int)(26 * k) * (floats.Count % 6);
                 int x = Math.Max(wa.Left, Math.Min(c.X - w / 2 + step, wa.Right - w)), y = Math.Max(wa.Top, Math.Min(c.Y - (int)(20 * k) + step, wa.Bottom - h));
                 r = new Rectangle(x, y, w, h);
             }
             f = new FloatForm(id) { Bounds = r, OnTop = top, BackColor = quickBg, Icon = appIcon, NoActivate = back };
-            f.Boot = "window.__SSN__={host:true,float:{id:" + Json(id) + ",top:" + (top ? "true" : "false") + "},version:" + Json(Program.Version)
+            f.Boot = "window.__SSN__={host:true,edge:" + (Corners.Cut ? "true" : "false") + ",float:{id:" + Json(id) + ",top:" + (top ? "true" : "false") + "},version:" + Json(Program.Version)
                 + ",state:" + Json(state) + ",notes:{" + Json(id) + ":" + Json(body) + "},unread:[],trashed:[],meta:null,stateBak:null,autostart:\"off\",dataDir:"
                 + Json(Program.DataDir) + "};";
             f.FormClosing += (o, e) =>
@@ -2947,6 +2961,7 @@ namespace SuperSpeedNote
                 if (f.Dead || f.IsDisposed) { try { c.Close(); } catch { } return; }
                 f.Ctl = c;
                 f.Wv = c.CoreWebView2;
+                c.IsVisible = false;                            // the window shows its own bar until the page has its note ("ready")
                 c.DefaultBackgroundColor = f.BackColor;
                 c.Bounds = new Rectangle(Point.Empty, f.ClientSize);
                 CoreWebView2Settings s = f.Wv.Settings;
@@ -2989,11 +3004,12 @@ namespace SuperSpeedNote
                             if (f.Dead) return;
                             string id = f.NoteId;
                             CloseFloat(f, false);
-                            After(800, () => { if (webReady && !floats.ContainsKey(id)) { floatsBack.Add(id); Post("floatOpen", id); } });
+                            After(800, () => FloatAgain(id));
                         }));
                     else if (kind == CoreWebView2ProcessFailedKind.GpuProcessExited) BeginInvoke(new Action(f.Redraw));
                 };
                 f.Wv.Navigate(Origin + "index.html");
+                After(3000, f.ShowPage);                        // (never answered: shown anyway)
             }
             catch (Exception ex)
             {
@@ -3009,7 +3025,7 @@ namespace SuperSpeedNote
             if (f.Dead) return;
             switch (cmd)
             {
-                case "ready": f.Ready = true; if (Form.ActiveForm == f) f.TakeKeys(); break;
+                case "ready": f.Ready = true; f.ShowPage(); if (Form.ActiveForm == f) f.TakeKeys(); break;
                 case "saveNote":
                     {
                         string id = Cut(ref a);
@@ -3034,7 +3050,8 @@ namespace SuperSpeedNote
                     }
                 case "jsError": if (jsErrors++ < 50) Program.Log(new Exception("page (note window): " + a)); break;
                 case "drag": FloatDrag(f, HTCAPTION); break;
-                case "resize": FloatDrag(f, EdgeHit(a)); break;
+                case "resize": EdgeDown(a, f); break;
+                case "stretch": Stretch(a, f); break;
                 case "min": Native.ShowWindow(f.Handle, 6 /*SW_MINIMIZE*/); break;
                 case "close": CloseFloat(f, true); break;        // its last keys came just before
                 case "floatMain": Summon(f.NoteId); break;       // ↗ the note in the app window (this one stays)
@@ -4249,6 +4266,45 @@ namespace SuperSpeedNote
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
         [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr mon, int type, out uint x, out uint y);
         [DllImport("kernel32.dll")] public static extern uint GetCurrentProcessId();
+        [DllImport("user32.dll")] public static extern int SetWindowRgn(IntPtr hWnd, IntPtr rgn, bool redraw);
+        [DllImport("gdi32.dll")] public static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int w, int h);
+        [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr h);
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct OSVERSIONINFO { public int dwOSVersionInfoSize, dwMajorVersion, dwMinorVersion, dwBuildNumber, dwPlatformId; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string szCSDVersion; }
+        [DllImport("ntdll.dll")] public static extern int RtlGetVersion(ref OSVERSIONINFO v);
+    }
+
+    // Rounded corners for the small windows (quick memo, notes in windows of their own). Windows 11 rounds them itself,
+    // smoothly. Windows 10 doesn't: there the window is cut to a rounded shape, and the page draws a fine line along the
+    // cut (body.edge in style.css, the same 8 px) so it looks like an edge and not like missing pixels.
+    static class Corners
+    {
+        public static readonly bool Cut = Build() < 22000;
+        static int Build()                        // asked of Windows itself (what a program run in "compatibility mode" is told is made up)
+        {
+            try { var v = new Native.OSVERSIONINFO { dwOSVersionInfoSize = Marshal.SizeOf(typeof(Native.OSVERSIONINFO)) }; if (Native.RtlGetVersion(ref v) == 0) return v.dwBuildNumber; } catch { }
+            return Environment.OSVersion.Version.Build;
+        }
+
+        public static void Ask(IntPtr h)          // once, when the window is made
+        {
+            int v = 2;                            // DWMWCP_ROUND, and DWMNCRP_ENABLED below
+            try { Native.DwmSetWindowAttribute(h, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, ref v, 4); } catch { }
+            if (Cut) try { Native.DwmSetWindowAttribute(h, 2 /*DWMWA_NCRENDERING_POLICY: a cut window keeps its shadow*/, ref v, 4); } catch { }
+        }
+
+        public static float Scale(IntPtr h)       // of the screen the window is on (WinForms' DeviceDpi stays the main screen's)
+        {
+            try { uint d = Native.GetDpiForWindow(h); if (d > 0) return d / 96f; } catch { }
+            return 1f;
+        }
+
+        public static void Shape(IntPtr h, Size s, float scale)   // at every size it takes
+        {
+            if (!Cut || s.Width < 1 || s.Height < 1) return;
+            int d = (int)Math.Round(16 * scale);
+            IntPtr r = Native.CreateRoundRectRgn(0, 0, s.Width + 1, s.Height + 1, d, d);
+            if (r != IntPtr.Zero && Native.SetWindowRgn(h, r, true) == 0) Native.DeleteObject(r);   // taken, the shape is Windows' to free
+        }
     }
 
     // The app window's picture, laid over it as a window of its own (see ShowCover). Owned by the app window, so it
@@ -4385,6 +4441,7 @@ namespace SuperSpeedNote
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None;
             MinimumSize = new Size(260, 180);
+            MaximizeBox = false;                  // dragged to the top of the screen it stays a small memo
             TopMost = true;
             DoubleBuffered = true;
             SetStyle(ControlStyles.ResizeRedraw, true);   // its placeholder text stays centred when the size changes
@@ -4406,8 +4463,8 @@ namespace SuperSpeedNote
             base.OnHandleCreated(e);
             var m = new Native.MARGINS { Left = 1, Right = 1, Top = 1, Bottom = 1 };   // keeps the drop shadow
             try { Native.DwmExtendFrameIntoClientArea(Handle, ref m); } catch { }
-            int round = 2;
-            try { Native.DwmSetWindowAttribute(Handle, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, ref round, 4); } catch { }
+            Corners.Ask(Handle);
+            Corners.Shape(Handle, ClientSize, Corners.Scale(Handle));
             Native.NoFade(Handle, true);
             Native.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0027 /*FRAMECHANGED|NOMOVE|NOSIZE|NOZORDER*/ | 0x0010);
         }
@@ -4421,10 +4478,30 @@ namespace SuperSpeedNote
                 if (Placing) r = new Native.RECT { Left = Want.Left, Top = Want.Top, Right = Want.Right, Bottom = Want.Bottom };   // opening: stay in the corner
                 Native.SetWindowPos(Handle, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, 0x0014 /*NOZORDER|NOACTIVATE*/);
                 Scale96 = (m.WParam.ToInt32() & 0xFFFF) / 96f;
+                Corners.Shape(Handle, ClientSize, Scale96);
                 m.Result = IntPtr.Zero;
                 return;
             }
+            if (m.Msg == 0x0047)                                        // WM_WINDOWPOSCHANGED
+            {
+                inPosChanged = true;
+                try { base.WndProc(ref m); } finally { inPosChanged = false; }
+                return;
+            }
             base.WndProc(ref m);
+        }
+
+        // back from minimized (Win+D and again), WinForms would add the frame we removed to its size (as in the app window: SetBoundsCore there)
+        bool inPosChanged;
+        protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+        {
+            if (!inPosChanged) base.SetBoundsCore(x, y, width, height, specified);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (IsHandleCreated) Corners.Shape(Handle, ClientSize, Corners.Scale(Handle));
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
@@ -4450,8 +4527,19 @@ namespace SuperSpeedNote
         {
             bool dark = BackColor.GetBrightness() < 0.5f;
             float s = Scale96, k = 15 * s / 24;         // the icon: 15 px wide, its path drawn in 24
-            using (var bar = new SolidBrush(dark ? Color.FromArgb(0x05, 0x0C, 0x1F) : Color.FromArgb(0x0A, 0x15, 0x32)))   // = --top
-                g.FillRectangle(bar, 0, 0, cs.Width, (int)Math.Round(34 * s));
+            Color top = dark ? Color.FromArgb(0x05, 0x0C, 0x1F) : Color.FromArgb(0x0A, 0x15, 0x32);   // = --top
+            int barH = Math.Max(1, (int)Math.Round(34 * s)), lit = Math.Max(1, (int)Math.Round(cs.Width * 0.9));
+            using (var b = new SolidBrush(top)) g.FillRectangle(b, 0, 0, cs.Width, barH);
+            using (var b = new LinearGradientBrush(new PointF(0, 0), new PointF(lit, 0), Color.White, top))
+            {                                                   // = its light: --lit, 30% of it at 45% of the bar, --top from 90% on
+                b.WrapMode = WrapMode.TileFlipX;
+                b.InterpolationColors = new ColorBlend
+                {
+                    Colors = new[] { dark ? Color.FromArgb(0x10, 0x25, 0x5A) : Color.FromArgb(0x1C, 0x3B, 0x85), dark ? Color.FromArgb(0x08, 0x14, 0x31) : Color.FromArgb(0x0F, 0x20, 0x4B), top },
+                    Positions = new[] { 0f, 0.5f, 1f }
+                };
+                g.FillRectangle(b, 0, 0, lit, barH);
+            }
             var bolt = new[] { new PointF(13, 2), new PointF(4, 14), new PointF(11, 14), new PointF(10, 22), new PointF(19, 10), new PointF(12, 10) };
             for (int i = 0; i < bolt.Length; i++) bolt[i] = new PointF(12 * s + bolt[i].X * k, 9.5f * s + bolt[i].Y * k);
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -4502,10 +4590,11 @@ namespace SuperSpeedNote
             ShowInTaskbar = true;
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None;
-            MinimumSize = new Size(220, 140);
+            MaximizeBox = false;                  // dragged to the top of the screen it stays the size it is
             DoubleBuffered = true;
             Text = "Super Speed Note";
         }
+        public readonly MainForm.StretchState Stretched = new MainForm.StretchState();   // an edge double-clicked
 
         public void Post(string cmd, string arg = null)
         {
@@ -4521,12 +4610,33 @@ namespace SuperSpeedNote
 
         public void Redraw()
         {
-            if (Ctl == null) return;
+            if (Ctl == null || !pageOn || WindowState == FormWindowState.Minimized) return;
             try
             {
                 Ctl.IsVisible = false; Ctl.IsVisible = true;
-                if (WindowState != FormWindowState.Minimized) Ctl.Bounds = new Rectangle(Point.Empty, ClientSize);
+                Ctl.Bounds = new Rectangle(Point.Empty, ClientSize);
                 Ctl.NotifyParentWindowPositionChanged();
+            }
+            catch { }
+        }
+
+        bool pageOn, asleep;                      // the page has its note and is shown; the window is minimized
+        public void ShowPage()
+        {
+            if (Dead || Ctl == null || pageOn) return;
+            pageOn = true;
+            if (!asleep) { try { Ctl.IsVisible = true; } catch { } }
+        }
+        // Minimized, the page neither draws nor keeps more memory than it needs
+        void Rest(bool on)
+        {
+            if (asleep == on) return;
+            asleep = on;
+            if (Ctl == null) return;
+            try
+            {
+                Wv.MemoryUsageTargetLevel = on ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+                if (pageOn) Ctl.IsVisible = !on;
             }
             catch { }
         }
@@ -4536,8 +4646,8 @@ namespace SuperSpeedNote
             base.OnHandleCreated(e);
             var m = new Native.MARGINS { Left = 1, Right = 1, Top = 1, Bottom = 1 };   // keeps the drop shadow
             try { Native.DwmExtendFrameIntoClientArea(Handle, ref m); } catch { }
-            int round = 2;
-            try { Native.DwmSetWindowAttribute(Handle, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, ref round, 4); } catch { }
+            Corners.Ask(Handle);
+            Corners.Shape(Handle, ClientSize, Corners.Scale(Handle));
             Native.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0027 /*FRAMECHANGED|NOMOVE|NOSIZE|NOZORDER*/ | 0x0010);
         }
 
@@ -4548,16 +4658,40 @@ namespace SuperSpeedNote
             {
                 var r = (Native.RECT)Marshal.PtrToStructure(m.LParam, typeof(Native.RECT));
                 Native.SetWindowPos(Handle, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, 0x0014 /*NOZORDER|NOACTIVATE*/);
+                Corners.Shape(Handle, ClientSize, Corners.Scale(Handle));
                 m.Result = IntPtr.Zero;
                 return;
             }
+            if (m.Msg == 0x0047)                                        // WM_WINDOWPOSCHANGED
+            {
+                inPosChanged = true;
+                try { base.WndProc(ref m); } finally { inPosChanged = false; }
+                return;
+            }
             base.WndProc(ref m);
+            if (m.Msg == 0x0024)                                        // WM_GETMINMAXINFO: the smallest it goes, at this screen's scale
+            {
+                float s = Corners.Scale(Handle);
+                Marshal.WriteInt32(m.LParam, 24 /*ptMinTrackSize*/, (int)(220 * s));
+                Marshal.WriteInt32(m.LParam, 28, (int)(140 * s));
+            }
+        }
+
+        // back from minimized, WinForms would add the frame we removed to its size (as in the app window: SetBoundsCore there)
+        bool inPosChanged;
+        protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+        {
+            if (!inPosChanged) base.SetBoundsCore(x, y, width, height, specified);
         }
 
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            if (Ctl == null || WindowState == FormWindowState.Minimized) return;
+            bool min = WindowState == FormWindowState.Minimized;
+            Rest(min);
+            if (min) return;
+            if (IsHandleCreated) Corners.Shape(Handle, ClientSize, Corners.Scale(Handle));
+            if (Ctl == null) return;
             try { Ctl.Bounds = new Rectangle(Point.Empty, ClientSize); } catch { }
         }
 
@@ -4576,9 +4710,9 @@ namespace SuperSpeedNote
         protected override void OnPaintBackground(PaintEventArgs e)
         {
             e.Graphics.Clear(BackColor);
-            if (Ctl != null) return;
+            if (pageOn) return;
             // until its page is there (a moment): the bar it will have
-            float s = DeviceDpi / 96f;
+            float s = Corners.Scale(Handle);
             bool dark = BackColor.GetBrightness() < 0.5f;
             using (var bar = new SolidBrush(dark ? Color.FromArgb(0x05, 0x0C, 0x1F) : Color.FromArgb(0x0A, 0x15, 0x32)))   // = --top
                 e.Graphics.FillRectangle(bar, 0, 0, ClientSize.Width, (int)Math.Round(34 * s));

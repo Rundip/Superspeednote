@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------- state
 const boot = window.__SSN__ || (HOST ? { notes: {}, version: '' } : devBoot());
 const bodies = boot.notes || {};           // id -> html
+const CAN_FLOAT = !!boot.floats;             // this shell can open notes in windows of their own (the Mac app's can't yet)
 const FLOAT = boot.float || null;          // this page is a note in a window of its own (24b-float): { id, top }
 let S = null, recovered = false;
 for (const src of [boot.state, boot.stateBak]) {           // state.json, then the copy kept before the last save

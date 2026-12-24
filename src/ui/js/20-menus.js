@@ -11,7 +11,7 @@ function showPop(x, y, html, onPick) {
   pop.classList.remove('tight');
   pop.style.maxHeight = '';
   popPick = onPick;
-  const top0 = popAnchorTop == null ? y - 6 : popAnchorTop;
+  const free = popAnchorTop == null, top0 = free ? y - 6 : popAnchorTop;
   popAnchorTop = null;
   const below = innerHeight - 8 - y, above = top0 - 6 - 8;
   let h = pop.offsetHeight;
@@ -19,6 +19,7 @@ function showPop(x, y, html, onPick) {
   let t = y;
   if (h > below) {
     if (h <= above) t = top0 - 6 - h;
+    else if (free && h <= innerHeight - 16) t = innerHeight - 8 - h;   // at the mouse, in a small window: moved up, all of it in sight
     else if (above > below) { t = 8; pop.style.maxHeight = above + 'px'; }
     else pop.style.maxHeight = Math.max(80, below) + 'px';
   }
@@ -92,7 +93,7 @@ function noteMenu(id, x, y, inList) {            // inList: a row of the memo li
     { label: '이름 바꾸기', icon: 'i-edit', kbd: 'F2', action: () => (view === 'board' ? renameInline(id) : openNote(id, { focusTitle: true })) },
     { label: n.hotkey ? `단축키 변경 (${n.hotkey.label})` : '전역 단축키 지정…', icon: 'i-key', action: () => setNoteHotkey(id) },
     { label: n.pinned ? '고정 해제' : '맨 앞에 고정', icon: 'i-pin', action: () => togglePin(id) },
-    ...(HOST ? [{ label: floating.has(id) ? '띄운 창으로 가기' : '창으로 띄우기', icon: 'i-ontop', action: () => floatNote(id) }] : []),
+    ...(CAN_FLOAT ? [{ label: floating.has(id) ? '띄운 창으로 가기' : '창으로 띄우기', icon: 'i-ontop', action: () => floatNote(id) }] : []),
     { colors: true, value: n.color, pick: c => setColor(id, c) },
     { sep: true },
     { label: '복사', icon: 'i-copy', kbd: here ? '' : 'Ctrl+C', action: () => copyNote(id) },

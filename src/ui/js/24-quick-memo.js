@@ -38,6 +38,7 @@ function quickStart() {
 function quickEnd(how) {
   if (!quickOn) return;
   quickOn = false;
+  findClose(true);                                // its find bar doesn't go on into the app window
   app.classList.remove('quick');
   if (mainPh) editor.dataset.ph = mainPh;
   closeModal();
