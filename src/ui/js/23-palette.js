@@ -367,11 +367,11 @@ function openPalette(mode, fromMemo = false) {
       closeModal();
     }
   });
-  let mx = -1, my = -1;                           // only a real move of the mouse picks a row - not the list scrolling or
+  let mx = null, my = 0;                          // only a real move of the mouse picks a row - not the list scrolling or
   list.addEventListener('mousemove', e => {       // being drawn again under a mouse resting on it
     if (e.screenX === mx && e.screenY === my) return;
-    const first = mx < 0; mx = e.screenX; my = e.screenY;
-    if (first) return;                            // the box opened under the mouse: not a choice yet
+    const first = mx === null; mx = e.screenX; my = e.screenY;
+    if (first) return;                            // the box opened under the mouse: not a choice yet (left of the main screen the numbers are below 0)
     const it = e.target.closest('.qs-item'); if (it && +it.dataset.i !== idx) move(+it.dataset.i);
   });
   modal.querySelector('.pal').addEventListener('mousedown', e => { if (e.target !== inp) e.preventDefault(); });   // keep typing in the box

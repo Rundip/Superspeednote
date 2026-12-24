@@ -1,12 +1,12 @@
-# Partner Center 제출 순서 (Super speed note 1.8.22 업데이트)
+# Partner Center 제출 순서 (Super speed note 1.8.23 업데이트)
 
-> **1.8.22 업데이트 제출** (2026-12-24 준비 완료)
+> **1.8.23 업데이트 제출** (2026-12-24 준비 완료)
 > 앱은 이미 스토어에 공개되어 있고(https://apps.microsoft.com/detail/9N4JKW5GFTHS), 공개된 설명은 마지막 제출인 1.6.6 때 내용임. 이번 글은 1.6.6 뒤의 변경을 모두 담음.
 > 1. Partner Center › 앱 및 게임 › **Super speed note** › **제출 업데이트(Update submission)**
-> 2. ④ **패키지**: 이전 `.msix`는 지우고 `dist\store\SuperSpeedNote_1.8.22.0_x64.msix`를 끌어다 놓기
+> 2. ④ **패키지**: 이전 `.msix`는 지우고 `dist\store\SuperSpeedNote_1.8.23.0_x64.msix`를 끌어다 놓기
 > 3. ⑤ **스토어 등록 정보 › 한국어**: `listing-ko.md`에서 복사
 >    - **설명**: 전체를 지우고 다시 붙여넣기 (지금 공개된 첫 줄에 별표 `**`가 그대로 보여서 뺐음)
->    - **이번 버전의 새로운 기능**: 1.8.22 문단
+>    - **이번 버전의 새로운 기능**: 1.8.23 문단
 >    - **제품 기능**: 4, 5, 6번 칸
 >    - **스크린샷**: 예전 5장을 지우고 `store\screenshots`의 새 5장을 순서대로, 캡션도 표의 문구로
 > 4. ⑥ **제출 옵션 › 인증 관련 메모**: '심사 담당자 메모' 영문으로 바꾸기
@@ -18,7 +18,7 @@
 
 | 파일 | 쓰는 곳 |
 |---|---|
-| `dist\store\SuperSpeedNote_1.8.22.0_x64.msix` | ④ 패키지 (프로젝트 폴더 기준, GitHub에는 없음) |
+| `dist\store\SuperSpeedNote_1.8.23.0_x64.msix` | ④ 패키지 (프로젝트 폴더 기준, GitHub에는 없음) |
 | `store\listing-ko.md` | ⑤ 스토어 등록 정보, ⑥ 제출 옵션에 붙여넣을 글 |
 | `store\screenshots\*.png` | ⑤ 스크린샷 (5장) |
 | `store\logos\store-logo-1080.png` | ⑤ 스토어 로고 (1:1) |
@@ -50,14 +50,14 @@
 → 보통 **3세 이상**으로 나옵니다.
 
 ## ④ 패키지 (Packages)
-- `SuperSpeedNote_1.8.22.0_x64.msix`를 끌어다 놓기
+- `SuperSpeedNote_1.8.23.0_x64.msix`를 끌어다 놓기
 - 장치 패밀리: **Windows 10/11 Desktop**만 체크된 상태면 됩니다
 - 업로드하면 이름·게시자를 자동 확인해요. 오류가 나면 메시지를 그대로 보내 주세요
 
 ## ⑤ 스토어 등록 정보 (Store listings) › 한국어
 `store\listing-ko.md`에서 복사해 붙여넣기
 - **설명:** '## 설명' 아래 전체
-- **이번 버전의 새로운 기능:** '1.8.22' 문단
+- **이번 버전의 새로운 기능:** '1.8.23' 문단
 - **제품 기능:** '기능 목록' 1~10번을 한 칸에 하나씩
 - **스크린샷:** `store\screenshots` 5장을 1번부터 순서대로, 캡션은 표의 문구
 - **스토어 로고:** 1:1 상자 아트(1:1 box art) 자리에 `store\logos\store-logo-1080.png`

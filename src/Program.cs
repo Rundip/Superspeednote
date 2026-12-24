@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.22";
+        public const string Version = "1.8.23";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -392,7 +392,16 @@ namespace SuperSpeedNote
         {
             var pm = e as PowerModeChangedEventArgs;
             if (pm != null && pm.Mode != PowerModes.Resume) return;
-            try { BeginInvoke(new Action(() => { RedrawWeb(); pingAt = 0; })); } catch { }
+            try
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    RedrawWeb(); pingAt = 0;
+                    foreach (FloatForm f in floats.Values.ToList()) { f.Redraw(); if (Form.ActiveForm == f) f.TakeKeys(); }
+                    if (popShown && !Screens.Reachable(pop.Bounds)) ReleasePop();   // its screen is gone (it can't be moved: closed)
+                }));
+            }
+            catch { }
         }
 
         static Icon LoadIcon(int size)
@@ -504,6 +513,7 @@ namespace SuperSpeedNote
                 Form f = webIn ?? this;
                 if (f.WindowState != FormWindowState.Minimized) ctl.Bounds = new Rectangle(Point.Empty, f.ClientSize);
                 ctl.NotifyParentWindowPositionChanged();
+                if (ctl.IsVisible && Form.ActiveForm == f) ctl.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);   // hidden for a moment, it let go of the keys
             }
             catch (Exception ex) { Program.Log(ex); }
         }
@@ -559,7 +569,8 @@ namespace SuperSpeedNote
             if (m.Msg == WM_DPICHANGED)
             {
                 var r = (Native.RECT)Marshal.PtrToStructure(m.LParam, typeof(Native.RECT));
-                Native.SetWindowPos(Handle, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, 0x0014 /*NOZORDER|NOACTIVATE*/);
+                // (FRAMECHANGED: maximized on a screen with another scale, the frame to pull in by is another one)
+                Native.SetWindowPos(Handle, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, 0x0034 /*NOZORDER|NOACTIVATE|FRAMECHANGED*/);
                 m.Result = IntPtr.Zero;
                 return;
             }
@@ -596,7 +607,7 @@ namespace SuperSpeedNote
             using (var br = new LinearGradientBrush(rc, bg, Color.FromArgb(0x16, 0x30, 0x6A), 90f))
                 e.Graphics.FillRectangle(br, rc);
             if (webReady) return;
-            float scale = DeviceDpi / 96f;
+            float scale = Corners.Scale(Handle);
             using (var f = new Font("Segoe UI Black", 15f * scale, FontStyle.Italic, GraphicsUnit.Pixel))
             using (var b = new SolidBrush(Color.FromArgb(200, 255, 255, 255)))
             {
@@ -674,6 +685,7 @@ namespace SuperSpeedNote
             SettleWeb();
             if (ctl != null && webIn == this) { try { ctl.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); } catch { } }
             if (!Covered) CheckDrawn(0);
+            Screens.KeepSoon(this);
         }
 
         // A click that reaches the app window itself means its page isn't over it (the bare navy background, where
@@ -808,7 +820,8 @@ namespace SuperSpeedNote
             }
             catch { }
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-            if (r.Width < 300 || r.Height < 200 || !Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(r)))
+            if (r.Width >= 300 && r.Height >= 200) { if (!Screens.Reachable(r)) r = Screens.Fit(r, Screen.FromRectangle(r).WorkingArea); }
+            else
             {
                 float scale;
                 using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
@@ -825,6 +838,9 @@ namespace SuperSpeedNote
                 if (!IsHandleCreated) return;
                 Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
                 if (r.Width < 200 || r.Height < 150) return;
+                // maximized, then sent to another screen (Win+Shift+arrow): the place to go back to is still on the first one,
+                // and it would open there next time
+                if (WindowState == FormWindowState.Maximized) r = Screens.On(r, Screen.FromHandle(Handle));
                 File.WriteAllText(Path.Combine(Program.LocalDir, "window.txt"),
                     r.X + "," + r.Y + "," + r.Width + "," + r.Height + "," + (WindowState == FormWindowState.Maximized ? "1" : "0"));
             }
@@ -921,6 +937,7 @@ namespace SuperSpeedNote
             ApplyStartMaximized();
             EnsureWeb();
             if (WindowState == FormWindowState.Minimized) Native.ShowWindow(Handle, 9 /*SW_RESTORE*/);
+            Screens.Keep(this);                           // (its screen unplugged while it was in the tray)
             ForceForeground(Handle);
             if (ctl != null) { try { ctl.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); } catch { } }
             Post("focus");
@@ -1212,6 +1229,7 @@ namespace SuperSpeedNote
             IntPtr anchor = popFromQuick && quick != null ? quick.Handle : hasReturn ? retHwnd : IntPtr.Zero, mon;
             Native.POINT cur;
             Native.GetCursorPos(out cur);
+            if (anchor != IntPtr.Zero && Native.IsIconic(anchor)) anchor = IntPtr.Zero;   // minimized: the screen you are on, not the one it was on
             mon = anchor != IntPtr.Zero ? Native.MonitorFromWindow(anchor, 2 /*NEAREST*/) : Native.MonitorFromPoint(cur, 2);
             uint dx = 96, dy = 96;
             try { Native.GetDpiForMonitor(mon, 0, out dx, out dy); } catch { }
@@ -1560,6 +1578,7 @@ namespace SuperSpeedNote
                 // and lay itself out once more then)
                 try { double sc = Native.GetDpiForWindow(f.Handle) / 96.0; if (sc > 0 && Math.Abs(ctl.RasterizationScale - sc) > 0.001) ctl.RasterizationScale = sc; } catch { }
                 if (f != this || WindowState != FormWindowState.Minimized) ctl.Bounds = new Rectangle(Point.Empty, f.ClientSize);
+                ctl.NotifyParentWindowPositionChanged();   // (that window may be on another screen than last time: where the IME's and the page's own pop-ups open)
                 if (f != this) wv.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
             }
             catch (Exception ex) { Program.Log(ex); }
@@ -1572,11 +1591,12 @@ namespace SuperSpeedNote
         // It stays while you work elsewhere; the hotkey again or its X puts it away (empty ones are dropped).
         void OpenQuick()
         {
+            IntPtr here = Here();
             ClosePop();
             IntPtr fg = Native.GetForegroundWindow();
             quickRet = IsExternalWindow(fg) ? fg : IsExternalWindow(lastExternal) ? lastExternal : IntPtr.Zero;
             EnsureQuick();
-            PlaceQuick(quickRet);
+            PlaceQuick(here);
             quickOpen = true;
             quick.Attached = false;
             quick.Starting = !webReady;
@@ -1595,6 +1615,14 @@ namespace SuperSpeedNote
             });
             HoldKeys(QuickHasKeys, 500);
         }
+        // A window on the screen you are on: the one in front, the app's own included. None (the desktop, the taskbar):
+        // the screen the pointer is on.
+        IntPtr Here()
+        {
+            if (IsFront()) return Handle;
+            IntPtr fg = Native.GetForegroundWindow();
+            return IsExternalWindow(fg) || (pop != null && fg == pop.Handle) ? fg : IntPtr.Zero;
+        }
         bool QuickHasKeys() { return !quickOpen || (webIn == quick && pageHasKeys); }
 
         void EnsureQuick()
@@ -1602,7 +1630,7 @@ namespace SuperSpeedNote
             if (quick != null) return;
             quick = new QuickForm();
             quick.BackColor = quickBg;
-            quick.Activated += (s, e) => { if (quickShown && ctl != null) { try { ctl.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); } catch { } } };
+            quick.Activated += (s, e) => { if (quickShown && ctl != null) { try { ctl.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); } catch { } } Screens.KeepSoon(quick); };
             quick.Resize += (s, e) => { if (quickShown && ctl != null) ctl.Bounds = new Rectangle(Point.Empty, quick.ClientSize); };
             quick.Move += (s, e) => { if (quickShown && ctl != null) { try { ctl.NotifyParentWindowPositionChanged(); } catch { } } };
             quick.FormClosing += (s, e) =>   // Alt+F4 = X
@@ -2955,7 +2983,8 @@ namespace SuperSpeedNote
                 }
             }
             catch { r = Rectangle.Empty; }
-            if (r.Width < 200 || r.Height < 120 || !Screen.AllScreens.Any(sc => sc.WorkingArea.IntersectsWith(r)))
+            if (r.Width >= 200 && r.Height >= 120) { if (!Screens.Reachable(r)) r = Screens.Fit(r, Screen.FromRectangle(r).WorkingArea); }
+            else
             {                                                   // new: beside the pointer, each one a step down from the last
                 Point c = Cursor.Position;
                 Rectangle wa = Screen.FromPoint(c).WorkingArea;
@@ -4307,6 +4336,44 @@ namespace SuperSpeedNote
         [DllImport("ntdll.dll")] public static extern int RtlGetVersion(ref OSVERSIONINFO v);
     }
 
+    // Several screens: a window is never left where it can't be got hold of. Windows itself brings back a window on show
+    // when its screen is unplugged, but not one hidden in the tray, a memo without a taskbar button, or one opened at the
+    // place it had last time. Looked at when a window opens or comes to the front, not when a screen goes: a screen asleep
+    // for the night goes too, and what was on it should still be there in the morning.
+    static class Screens
+    {
+        public static bool Reachable(Rectangle r)     // a piece of its bar is on a screen
+        {
+            var bar = new Rectangle(r.X, r.Y, r.Width, 34);
+            return Screen.AllScreens.Any(s => { Rectangle i = Rectangle.Intersect(s.WorkingArea, bar); return i.Width >= Math.Min(80, r.Width) && i.Height >= 12; });
+        }
+
+        public static Rectangle Fit(Rectangle r, Rectangle wa)   // moved wholly inside, smaller only if it has to be
+        {
+            int w = Math.Min(r.Width, wa.Width), h = Math.Min(r.Height, wa.Height);
+            return new Rectangle(Math.Max(wa.Left, Math.Min(r.X, wa.Right - w)), Math.Max(wa.Top, Math.Min(r.Y, wa.Bottom - h)), w, h);
+        }
+
+        public static Rectangle On(Rectangle r, Screen to)       // the same place on that screen
+        {
+            Screen from = Screen.FromRectangle(r);
+            if (from.DeviceName == to.DeviceName) return r;
+            Rectangle a = from.WorkingArea, b = to.WorkingArea;
+            return Fit(new Rectangle(r.X - a.X + b.X, r.Y - a.Y + b.Y, r.Width, r.Height), b);
+        }
+
+        public static void Keep(Form f)
+        {
+            if (f.IsDisposed || !f.IsHandleCreated || !f.Visible || f.WindowState == FormWindowState.Minimized) return;
+            bool max = Native.IsZoomed(f.Handle);
+            if (max ? Native.MonitorFromWindow(f.Handle, 0 /*none if on none*/) != IntPtr.Zero : Reachable(f.Bounds)) return;
+            if (max) Native.ShowWindow(f.Handle, 9 /*SW_RESTORE*/);
+            f.Bounds = Fit(f.Bounds, Screen.FromHandle(f.Handle).WorkingArea);
+            if (max) Native.ShowWindow(f.Handle, 3 /*SW_MAXIMIZE*/);
+        }
+        public static void KeepSoon(Form f) { try { f.BeginInvoke(new Action(() => Keep(f))); } catch { } }   // (once it has settled: a restore is still on its way)
+    }
+
     // Rounded corners for the small windows (quick memo, notes in windows of their own). Windows 11 rounds them itself,
     // smoothly. Windows 10 doesn't: there the window is cut to a rounded shape, and the page draws a fine line along the
     // cut (body.edge in style.css, the same 8 px) so it looks like an edge and not like missing pixels.
@@ -4446,7 +4513,7 @@ namespace SuperSpeedNote
         {
             e.Graphics.Clear(BackColor);
             if (Attached || !Starting) return;
-            float scale = DeviceDpi / 96f;
+            float scale = Corners.Scale(Handle);
             bool dark = BackColor.GetBrightness() < 0.5f;
             using (var f = new Font("Malgun Gothic", 14f * scale, GraphicsUnit.Pixel))
             using (var b = new SolidBrush(dark ? Color.FromArgb(0x8F, 0x9B, 0xB8) : Color.FromArgb(0x8B, 0x96, 0xAD)))
@@ -4544,7 +4611,7 @@ namespace SuperSpeedNote
             if (Attached) return;
             DrawLook(e.Graphics, ClientSize);
             if (!Starting) return;
-            float scale = DeviceDpi / 96f;
+            float scale = Corners.Scale(Handle);
             bool dark = BackColor.GetBrightness() < 0.5f;
             using (var f = new Font("Malgun Gothic", 13f * scale, GraphicsUnit.Pixel))
             using (var b = new SolidBrush(dark ? Color.FromArgb(0x8F, 0x9B, 0xB8) : Color.FromArgb(0x8B, 0x96, 0xAD)))
@@ -4761,6 +4828,7 @@ namespace SuperSpeedNote
         {
             base.OnActivated(e);
             TakeKeys();                           // clicked on, Alt+Tab: the keys go into the note
+            Screens.KeepSoon(this);
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
