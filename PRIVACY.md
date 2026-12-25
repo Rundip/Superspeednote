@@ -1,12 +1,13 @@
 # 개인정보 처리방침 · Privacy Policy
 
-**Super Speed Note** · 최종 수정 2026-11-01
+**Super Speed Note** · 최종 수정 2026-12-25
 
 ## 한국어
 
 Super Speed Note는 사용자의 정보를 **수집하지 않습니다**.
 
-- **인터넷 통신이 없습니다.** 앱은 어떤 서버로도 데이터를 보내지 않고, 광고·통계·사용 추적 기능이 없습니다. 메모 안의 링크를 Ctrl+클릭하면 사용자의 기본 브라우저로 그 주소를 여는 것이 유일한 예외입니다.
+- **데이터를 밖으로 보내지 않습니다.** 앱에는 서버가 없고, 메모를 포함한 어떤 데이터도 보내지 않으며, 광고·통계·사용 추적·업데이트 확인 기능이 없습니다. 인터넷 주소를 여는 경우는 두 가지뿐입니다. 메모 안의 링크를 Ctrl+클릭하면 사용자의 기본 브라우저로 그 주소를 엽니다. 웹 페이지에서 그림이 섞인 글을 붙여넣으면 그 그림은 원래 웹 주소에서 불러와 보여 줍니다.
+- **화면 엔진:** 화면은 Windows 구성 요소인 Microsoft Edge WebView2가 그립니다. 이 엔진은 앱과 별개로 Microsoft에 진단 정보와 오류 보고를 보낼 수 있고, 앱은 그 정보를 받거나 보지 않습니다. 선택 진단 정보는 Windows의 진단 데이터 설정을 따릅니다. ([Microsoft 문서](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy))
 - **모든 메모는 사용자 PC에만 저장됩니다** (메모, 설정, 자동 백업, 휴지통).
   - Microsoft Store 버전: 앱 전용 폴더 `%LOCALAPPDATA%\Packages\Mukhodeveloper.Superspeednote_…\LocalState`. 앱을 제거하면 함께 지워집니다.
   - 실행 파일(exe) 버전: `%APPDATA%\SuperSpeedNote`. 앱을 지워도 남으며, 사용자가 직접 지울 수 있습니다.
@@ -21,7 +22,8 @@ Super Speed Note는 사용자의 정보를 **수집하지 않습니다**.
 
 Super Speed Note does **not collect any information**.
 
-- **No network communication.** The app sends no data to any server and has no ads, analytics or tracking. The only exception: Ctrl+clicking a link inside a note opens it in your default browser.
+- **No data leaves your PC through the app.** It has no server, sends no data (your notes included), and has no ads, analytics, tracking or update checks. It opens a web address in two cases only: Ctrl+clicking a link inside a note opens it in your default browser, and a picture that came with text pasted from a web page is loaded from its own web address.
+- **Rendering engine:** the screen is drawn by Microsoft Edge WebView2, a Windows component. Separately from the app, it may send diagnostic data and crash reports to Microsoft; the app neither receives nor sees them. Optional diagnostic data follows the diagnostic data setting of Windows. ([Microsoft's page](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy))
 - **All notes stay on your PC** (notes, settings, automatic backups, trash).
   - Microsoft Store version: the app's own folder `%LOCALAPPDATA%\Packages\Mukhodeveloper.Superspeednote_…\LocalState`, removed when the app is uninstalled.
   - Standalone (exe) version: `%APPDATA%\SuperSpeedNote`, left in place on removal; you can delete it yourself.

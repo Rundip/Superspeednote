@@ -33,7 +33,7 @@ namespace SuperSpeedNote
 {
     static class Program
     {
-        public const string Version = "1.8.31";
+        public const string Version = "1.8.32";
         public const string WebView2Version = "1.0.4258.31";
         public static string DataDir, LocalDir;
         public static bool Portable;                  // a "data" folder next to the exe holds the notes (test / USB copies)
@@ -316,7 +316,7 @@ namespace SuperSpeedNote
         // the app window as it was when its page went into the search window: shown in its place meanwhile, so an
         // app window left open behind other programs keeps its look instead of turning into a bare navy box
         Bitmap still;
-        Color popBg = Color.White, quickBg = Color.White;
+        Color popBg = Color.White, quickBg = Color.White;      // (with bg: the light theme's, see Look)
         const string QuickKey = "@quick";
         const string RecentKey = "@recent";             // the note written last (the page knows which)
         QuickForm quick;
@@ -366,6 +366,18 @@ namespace SuperSpeedNote
         static string ImagesDir { get { return Path.Combine(Program.DataDir, "images"); } }
         static string StatePath { get { return Path.Combine(Program.DataDir, "state.json"); } }
 
+        // The windows' own colours, seen until the page has painted. The theme is remembered: the page says it only once it
+        // runs, and until then the quick memo or the search window called from standby was white in the dark theme too.
+        static string ThemePath { get { return Path.Combine(Program.LocalDir, "theme.txt"); } }
+        string theme = "";
+        void Look(string t)
+        {
+            theme = t;
+            bg = t == "dark" ? Color.FromArgb(0x05, 0x0C, 0x1F) : Color.FromArgb(0x08, 0x15, 0x36);
+            popBg = t == "dark" ? Color.FromArgb(0x12, 0x1E, 0x3B) : Color.White;   // = --menu
+            quickBg = t == "dark" ? Color.FromArgb(0x0F, 0x1A, 0x33) : Color.White; // = --paper
+        }
+
         public MainForm(bool startHidden, bool dev, string uiPath)
         {
             this.dev = dev;
@@ -373,6 +385,7 @@ namespace SuperSpeedNote
             Text = "Super Speed Note";
             FormBorderStyle = FormBorderStyle.Sizable;   // keeps snap, min/max animation & shadow; frame removed in WM_NCCALCSIZE
             StartPosition = FormStartPosition.Manual;
+            try { if (File.Exists(ThemePath)) Look(File.ReadAllText(ThemePath).Trim()); } catch (Exception ex) { Program.Log(ex); }
             BackColor = bg;
             DoubleBuffered = true;
             SetStyle(ControlStyles.ResizeRedraw, true);   // the splash is drawn for the whole window: repaint all of it when it grows (start maximized)
@@ -2438,9 +2451,11 @@ namespace SuperSpeedNote
                     SetStartupMode(startupMode);
                     break;
                 case "theme":
-                    bg = a == "dark" ? Color.FromArgb(0x05, 0x0C, 0x1F) : Color.FromArgb(0x08, 0x15, 0x36);
-                    popBg = a == "dark" ? Color.FromArgb(0x12, 0x1E, 0x3B) : Color.White;   // = --menu
-                    quickBg = a == "dark" ? Color.FromArgb(0x0F, 0x1A, 0x33) : Color.White; // = --paper
+                    if (a != theme)
+                    {
+                        Look(a);
+                        try { File.WriteAllText(ThemePath, a); } catch (Exception ex) { Program.Log(ex); }
+                    }
                     BackColor = bg;
                     if (pop != null) pop.BackColor = popBg;
                     if (quick != null) quick.BackColor = quickBg;

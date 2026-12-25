@@ -34,6 +34,7 @@ js/27-hotkeys.js
 js/28-shortcuts.js
 js/29-settings.js
 js/30-toasts.js
+js/30b-tips.js
 js/31-window.js
 js/32-keys.js
 js/33-messages.js

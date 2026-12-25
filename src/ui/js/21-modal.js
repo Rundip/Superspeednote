@@ -1,8 +1,9 @@
 // ---------------------------------------------------------------- modal
-let modalOnClose = null;
+let modalOnClose = null, modalShut = -1e3;          // modalShut: when the last one closed
 function openModal(html, onClose) {
   closePop();
   if (modalOpen()) closeModal();
+  modal.classList.toggle('swap', performance.now() - modalShut < 80);   // in the place of another: it changes, it doesn't open anew
   modal.innerHTML = html;
   modal.classList.add('show');
   app.classList.add('modal-on');                  // toasts move up, off the dialog's buttons
@@ -39,6 +40,7 @@ function closeModal() {
   modal.classList.remove('show');
   app.classList.remove('modal-on');
   modal.innerHTML = '';
+  modalShut = performance.now();
   const f = modalOnClose;
   modalOnClose = null;
   if (f) f();

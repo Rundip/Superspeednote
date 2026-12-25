@@ -50,7 +50,7 @@ function openTrash(after) {                       // after: where Esc / 닫기 g
 let trashOpenNext = null;                          // restore and open: the id of the one to open when it is back
 // two-step for anything permanent: the first click arms the button for a few seconds
 function arm(b, title, text) {
-  const t0 = b.title, x0 = b.innerHTML;
+  const t0 = titleNow(b), x0 = b.innerHTML;
   b.classList.add('arm');
   b.dataset.armAt = now();
   if (title) b.title = title;

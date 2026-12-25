@@ -10,20 +10,54 @@ function renderBoard(force) {
   if (force || key !== boardSig || !grid.firstChild) {
     boardSig = key;
     staleCards.clear();
-    let h = '';
-    list.forEach((n, i) => { h += cardHTML(n, i); });
-    if (S.notes.length < MAX_NOTES) h += `<div class="card new" data-new="1"><span class="plus">${ic('i-plus')}</span><b>새 메모</b><small data-k="newNote">${esc(kl('newNote'))}</small></div>`;
-    h += '<div class="empty" hidden></div>';
-    grid.innerHTML = h;
+    drawNotes(grid, list, cardHTML, (S.notes.length < MAX_NOTES ? `<div class="card new" data-new="1"><span class="plus">${ic('i-plus')}</span><b>새 메모</b><small data-k="newNote">${esc(kl('newNote'))}</small></div>` : '') + '<div class="empty" hidden></div>');
   } else if (staleCards.size) {
     for (const id of staleCards) {
       const el = grid.querySelector(`.card[data-id="${id}"]`), n = noteById(id);
-      if (el && n) el.outerHTML = cardHTML(n, list.indexOf(n));
+      if (el && n) el.outerHTML = cardHTML(n);
     }
     staleCards.clear();
   }
+  numberCards();
   filterBoard();
   moveAgain();
+}
+// The notes in a box - the board's cards, the list's rows - in order. What would come out just as it is stays: with a note
+// deleted, pinned or brought back only that one is made anew. All of them at once the first time, or when most changed.
+const madeOf = new WeakMap();                     // a card / row -> the HTML it was made from (dropped once something in it was changed by hand)
+function drawNotes(box, list, html, end = '') {
+  const src = list.map(html), had = new Map(), anew = [];
+  if (!mv) for (const c of box.children) if (madeOf.has(c)) had.set(c.dataset.id, c);
+  const all = list.map((n, i) => { const c = had.get(n.id); if (c && madeOf.get(c) === src[i]) return c; anew.push(src[i]); return null; });
+  if (anew.length * 2 >= all.length) box.innerHTML = src.join('') + end;
+  else {
+    const stay = new Set(all), t = document.createElement('template');
+    for (const c of [...box.children]) if (!stay.has(c)) c.remove();
+    t.innerHTML = anew.join('');
+    let at = box.firstChild;
+    for (const c of all) {
+      if (c && at && c !== at && c === at.nextSibling) { at.remove(); at = c; }   // that one goes further down: put in when its turn comes
+      if (c && c === at) at = at.nextSibling; else box.insertBefore(c || t.content.firstChild, at);
+    }
+    box.insertAdjacentHTML('beforeend', end);
+  }
+  let i = 0;
+  for (const c of box.children) if (i < src.length) madeOf.set(c, src[i++]);
+}
+// the first nine carry the number that opens them (Ctrl+1 ~ 9); it goes with the place, not with the note
+let numbered = [];
+function numberCards() {
+  const was = numbered;
+  numbered = [];
+  for (const c of grid.children) {
+    const no = numbered.length + 1;
+    if (no > 9 || !c.dataset.id) break;
+    let s = c.querySelector('.c-idx');
+    if (!s) { s = document.createElement('span'); s.className = 'c-idx'; c.querySelector('.c-head').append(s); }
+    if (s.textContent !== String(no)) { s.textContent = no; s.title = `Ctrl+${no}`; }
+    numbered.push(s);
+  }
+  for (const s of was) if (!numbered.includes(s)) s.remove();
 }
 function filterBoard() {
   const q = query.trim().toLowerCase(), terms = termsOf(q), kinds = terms.map(kindOf);
@@ -50,31 +84,32 @@ let hitsT = 0;
 // the hero count, the search box's ×, and a next step when no card is shown
 function boardStatus(shown) {
   const q = query.trim(), n = S.notes.length, pill = $('#noteCount'), near = n >= MAX_NOTES * .9;
-  pill.textContent = q ? `${shown}개 찾음` : `메모 ${n}개${near ? ` / ${MAX_NOTES}` : ''}`;
+  pill.textContent = q ? `${shown}개 찾음` : `${n}개${near ? ` / ${MAX_NOTES}` : ''}`;
   pill.classList.toggle('warn', !q && near);
   $('#sClear').hidden = !boardSearch.value;
   const empty = grid.querySelector('.empty');
   if (!empty) return;
+  grid.classList.toggle('none', !n);
   empty.hidden = shown > 0;
   if (shown) return;
   const k = kl('newNote');
-  empty.classList.toggle('zero', !q);
   empty.innerHTML = q ? `<b>‘${esc(q)}’ 검색 결과가 없어요</b><small><kbd>Enter</kbd> 이 제목으로 새 메모 · <kbd>Esc</kbd> 검색 지우기</small>`
-    : `<b>아직 메모가 없어요</b><small><kbd>Enter</kbd>${k ? ` 또는 <kbd>${esc(k)}</kbd>` : ''} 새 메모 · 삭제한 메모는 휴지통에서 복원</small>`;
+    : `<b>첫 메모를 적어 보세요</b><small><kbd>Enter</kbd>${k ? ` 또는 <kbd>${esc(k)}</kbd>` : ''} 바로 쓰기 · 삭제한 메모는 휴지통에 있어요</small>`;
 }
-function cardHTML(n, idx) {
-  const pv = previewAfterTitle(n), title = titleOf(n), empty = !pv && !n.line1;
+function cardHTML(n) {
+  const pv = previewText(n, 90), title = titleOf(n), empty = !pv && !n.line1;
   return `<div class="card" data-id="${n.id}" data-c="${n.color}" draggable="true" style="--c:${NOTE_COLORS[n.color]}">` +
     `<button class="c-copy" tabindex="-1" title="메모 전체 복사 (Ctrl+C)"><i class="mi mi-copy"></i></button>` +
     `<div class="c-head"><span class="c-dot"></span><div class="c-title${title ? '' : ' ph'}">${esc(title || '제목 없음')}</div>` +
-    `${n.pinned ? '<i class="mi mi-pin c-pin"></i>' : ''}${idx < 9 ? `<span class="c-idx" title="Ctrl+${idx + 1}">${idx + 1}</span>` : ''}</div>` +
-    `<div class="c-prev">${pv ? esc(pv.slice(0, 90)) : empty ? '<span class="ph">비어 있음</span>' : ''}</div>` +
+    `${n.pinned ? '<i class="mi mi-pin c-pin"></i>' : ''}</div>` +
+    `<div class="c-prev">${pv ? esc(pv) : empty ? '<span class="ph">비어 있음</span>' : ''}</div>` +
     `<div class="c-foot">${n.hotkey ? `<span class="chip${hkFailed.has(n.id) ? ' bad' : ''}" title="${hkFailed.has(n.id) ? '다른 프로그램이 사용 중' : '전역 단축키'}"><i class="mi mi-key"></i>${esc(n.hotkey.label)}</span>` : ''}<span class="c-time">${relTime(n.updated)}</span></div></div>`;
 }
 // Selection: selId = the focused card; multi = cards picked with Shift (range) / Ctrl (toggle) for bulk delete.
 const multi = new Set();
 let selAnchor = null;
 function markSel() {
+  if (multi.size === 1) multi.clear();            // a single card is the selection, not a pick: it kept its tick
   for (const c of grid.querySelectorAll('.card.sel,.card.msel')) {
     if (c.dataset.id !== selId) c.classList.remove('sel');
     if (!multi.has(c.dataset.id)) c.classList.remove('msel');
@@ -82,13 +117,10 @@ function markSel() {
   const c = selId && grid.querySelector(`.card[data-id="${selId}"]`);
   if (c) c.classList.add('sel');
   if (multi.size > 1) for (const id of multi) { const m = grid.querySelector(`.card[data-id="${id}"]`); if (m) m.classList.add('msel'); }
-  const pill = $('#selCount');
-  pill.hidden = multi.size < 2;
-  pill.textContent = `${multi.size}개 선택 · Del 삭제 · Esc 해제`;
   selBar();
 }
-// Several cards picked: a bar that stays at the bottom of the board (the hero's count scrolls away) and gives
-// the mouse what the keys do.
+// Several cards picked: a bar at the bottom of the window, in the place of the key hints there, gives the mouse
+// what the keys do.
 let selBarKey = '';
 function selBar() {
   const on = multi.size > 1, bar = $('#selBar');
@@ -120,6 +152,36 @@ function copySel() {
   });
   toast(`메모 ${list.length}개를 복사했어요`);
 }
+// Notes that change place - one deleted, pinned, brought back - slide there instead of jumping, as they do when one is
+// dragged. Only the ones on screen, and only as pictures (transform): nothing is laid out again for it.
+let gliding = false;
+function glide(box, draw) {
+  if (gliding || calm.matches || document.hidden) { draw(); return; }
+  const was = new Map(), ease = 'cubic-bezier(.2,.8,.2,1)', key = el => el.hidden ? '' : el.dataset.id || el.dataset.new;   // ("+ 새 메모" comes along)
+  for (const el of box.children) {
+    const r = key(el) && el.getBoundingClientRect();
+    if (!r || r.bottom <= 0) continue;
+    if (r.top >= innerHeight) break;              // (they are in order from here on: below the window)
+    was.set(key(el), r);
+  }
+  gliding = true;
+  try { draw(); } finally { gliding = false; }
+  if (!was.size) return;
+  const moved = [], fresh = [];                   // measured first, moved after: one started in between would have everything laid out again
+  for (const el of box.children) {
+    const q = key(el) && el.getBoundingClientRect(), r = q && was.get(key(el));
+    if (!q || q.bottom <= 0) continue;
+    if (q.top >= innerHeight) break;
+    if (!r) fresh.push(el);
+    else if (Math.abs(r.left - q.left) + Math.abs(r.top - q.top) > 1) moved.push([el, r.left - q.left, r.top - q.top]);
+  }
+  for (const el of fresh) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+  const way = m => Math.abs(m[1]) + Math.abs(m[2]), far = moved.reduce((a, b) => a && way(a) >= way(b) ? a : b, null);
+  for (const m of moved) {
+    const el = m[0], a = el.animate([{ transform: `translate(${m[1]}px,${m[2]}px)` }, { transform: 'none' }], { duration: 180, easing: ease });
+    if (m === far) { el.style.zIndex = 1; a.onfinish = a.oncancel = () => { el.style.zIndex = ''; }; }   // the one that goes furthest (just pinned) passes over the others
+  }
+}
 function visibleIds() { return $$('.card[data-id]:not([hidden])', grid).map(c => c.dataset.id); }
 // mode: 'single' (default), 'range' (Shift: anchor .. id), 'toggle' (Ctrl: add / remove one)
 function setSel(id, scroll = true, mode = 'single') {
@@ -132,6 +194,7 @@ function setSel(id, scroll = true, mode = 'single') {
   } else if (mode === 'toggle') {
     if (!multi.size && selId) multi.add(selId);
     if (multi.has(id) && multi.size > 1) multi.delete(id); else multi.add(id);
+    if (multi.size === 1) [id] = multi;           // one left: that one is the selection (Del took the one just let go)
     selAnchor = id;
   } else { multi.clear(); selAnchor = id; }
   selId = id; markSel();
@@ -191,7 +254,7 @@ grid.addEventListener('contextmenu', e => {
     const ids = [...multi];
     showMenu(e.clientX, e.clientY, [
       { label: `선택한 ${ids.length}개 삭제`, icon: 'i-trash', kbd: 'Del', danger: true, action: () => askDeleteNotes(ids) },
-      { label: '선택 해제', kbd: 'Esc', action: clearMulti }
+      { label: '선택 해제', icon: 'i-close', kbd: 'Esc', action: clearMulti }
     ]);
     return;
   }
@@ -272,7 +335,7 @@ function moveDrop(after) {
   if (!s || s.to === s.from) { dragDone(); return; }
   const { box, id, els, ids, from, to } = s, a = Math.min(from, to), b = Math.max(from, to), was = [], el = els[from];
   // a quick drop catches notes still on their way: where they are now, to go on from there
-  if (performance.now() - s.t < 200 && !matchMedia('(prefers-reduced-motion:reduce)').matches) for (let i = a; i <= b; i++) {
+  if (performance.now() - s.t < 200 && !calm.matches) for (let i = a; i <= b; i++) {
     const r = els[i].getBoundingClientRect();
     if (r.bottom > 0 && r.top < innerHeight) was.push([ids[i], r]);
   }
@@ -361,12 +424,7 @@ grid.addEventListener('dragleave', e => { if (mv && !grid.contains(e.relatedTarg
 grid.addEventListener('drop', e => {
   if (!dragId) return;
   e.preventDefault();
-  moveDrop(() => {                                 // only the cards numbered 1 ~ 9 (Ctrl+1 ~ 9), before or now, are drawn again
-    const list = ordered();
-    boardSig = boardOrder(list);
-    list.slice(0, 10).forEach(n => staleCards.add(n.id));
-    renderBoard();
-  });
+  moveDrop(() => { boardSig = boardOrder(ordered()); renderBoard(); });   // the cards are in place: only their numbers change
   boardSearch.focus({ preventScroll: true });
 });
 // The search box is where the keyboard rests on the board: Windows' Korean IME only composes in an editable
@@ -417,6 +475,7 @@ function renameInline(id) {
   const card = grid.querySelector(`.card[data-id="${id}"]`);
   const n = noteById(id);
   if (!card || !n) return;
+  madeOf.delete(card);
   card.draggable = false;
   const t = card.querySelector('.c-title');
   t.classList.remove('ph');

@@ -2,7 +2,7 @@
 function welcome() {
   const row = (a, b) => `<tr><td>${a}</td><td>${esc(b)}</td></tr>`;   // keys as they are set right now
   const html = '<h2>메모장보다 빠른 메모</h2>' +
-    '<div>메모마다 <b>전역 단축키</b>를 지정하면 어떤 프로그램을 쓰고 있든 그 메모가 바로 앞으로 나와요. 같은 단축키를 <u>한 번 더 누르면 방금 쓰던 창으로</u> 돌아가요.</div><div><br></div>' +
+    '<div>메모마다 <b>전역 단축키</b>를 지정하면 어떤 프로그램을 쓰고 있든 그 메모가 바로 앞으로 나와요.</div><div>같은 단축키를 <u>한 번 더 누르면 방금 쓰던 창으로</u> 돌아가요.</div><div><br></div>' +
     '<ul class="checklist"><li data-checked="true">카드를 더블클릭하거나 Enter로 열기</li><li data-checked="false">메모 제목 옆 <b>[단축키 지정]</b>으로 Ctrl+Alt+1 같은 키 붙이기</li><li data-checked="false">엑셀에서 셀을 복사해 여기에 붙여넣기 → 표로 변환</li></ul><div><br></div>' +
     '<table class="t hdr"><tbody><tr><td>하고 싶은 것</td><td>방법</td></tr>' +
     row('어디서든 한 줄 찾아 붙여넣기', kl0(st.findHotkey) + ' → Enter') + row('어디서든 빠른 메모', kl0(st.quickHotkey)) + row('앱 부르기', kl0(st.appHotkey)) +

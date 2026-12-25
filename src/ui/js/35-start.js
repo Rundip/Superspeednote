@@ -43,7 +43,7 @@ setInterval(() => {                                // "3분 전" labels
   const byId = new Map(S.notes.map(n => [n.id, n]));
   for (const c of grid.querySelectorAll('.card[data-id]:not([hidden])')) {
     const n = byId.get(c.dataset.id), t = c.querySelector('.c-time');
-    if (n && t) { const v = relTime(n.updated); if (t.textContent !== v) t.textContent = v; }
+    if (n && t) { const v = relTime(n.updated); if (t.textContent !== v) { t.textContent = v; madeOf.delete(c); } }
   }
 }, 60000);
 window.__ssn = { S, bodies, ordered, openNote, showBoard, newNote, applyHotkeys, saveStateSoon, doPaste, tableOp, undo, redo, searchLines, openPalette, quickStart, quickEnd, deleteNotes, openTrash, toPlain, hist: () => ({ burst: !!burstSel, kind: grpKind, word: grpWord, at: grpAtKey, timer: !!histT, i: (H.get(cur) || {}).i, n: ((H.get(cur) || {}).st || []).length }) };   // debugging handle

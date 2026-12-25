@@ -31,7 +31,7 @@ const HL = [
 ];
 const BLOCKS = [['div', '본문', ''], ['h1', '제목 1', '# '], ['h2', '제목 2', '## '], ['h3', '제목 3', '### '], ['blockquote', '인용', '> '], ['pre', '코드', '```']];
 const FONTS = {
-  ui: ['기본 (맑은 고딕)', 'var(--ui)'],
+  ui: ['기본', 'var(--ui)'],
   nanum: ['나눔고딕', '"NanumGothic","나눔고딕",var(--ui)'],
   square: ['나눔스퀘어', '"SSN Square Fill","NanumSquare","나눔스퀘어",var(--ui)'],
   serif: ['명조', '"NanumMyeongjo","나눔명조","Batang",serif'],

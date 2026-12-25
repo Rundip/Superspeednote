@@ -210,6 +210,7 @@ const AUTO_KEYS = {
     { mods: 7, vk: 77, code: 'KeyM', label: 'Ctrl+Alt+Shift+M' }, { mods: 3, vk: 81, code: 'KeyQ', label: 'Ctrl+Alt+Q' }, { mods: 3, vk: 186, code: 'Semicolon', label: 'Ctrl+Alt+;' }] }
 };
 const autoTried = new Set();
+let hkDrawn = '';                                 // the ones that failed, as the cards and the list show them
 function onHotkeyStatus(list) {
   hkFailed = new Set(list ? list.split(',') : []);
   for (const [key, A] of Object.entries(AUTO_KEYS)) {
@@ -237,7 +238,8 @@ function onHotkeyStatus(list) {
     lost.forEach(x => hkWarned.add(x.k + ':' + x.c.label));
     toast(`단축키 ${lost.map(x => x.c.label).join(', ')} — 다른 프로그램이 쓰고 있어 등록하지 못했어요 (빨간 표시)`);
   }
-  rerender();
+  const bad = [...hkFailed].join();
+  if (bad !== hkDrawn) { hkDrawn = bad; rerender(); }   // the red marks only: an answer comes after every delete, and drew everything a second time
   if (modalOpen() && $('#setAppHk')) {
     $('#setAppHk').classList.toggle('bad', hkFailed.has('@app'));
     $('#setFindHk').classList.toggle('bad', hkFailed.has('@find'));

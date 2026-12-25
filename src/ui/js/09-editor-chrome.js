@@ -4,20 +4,18 @@ function renderSidebarSoon() { clearTimeout(sbT); sbT = setTimeout(() => renderS
 let sbSig = '', sbShown = null;                   // sbShown: the note whose row the list last brought into view
 const staleRows = new Set();                      // notes edited since their sidebar row was drawn
 function sbItemHTML(n) {
-  return `<div class="sb-item${n.id === cur ? ' on' : ''}${sbMulti.has(n.id) ? ' msel' : ''}" data-id="${n.id}" data-c="${n.color}" draggable="true" style="--c:${NOTE_COLORS[n.color]}"><div class="sb-row"><div class="t${titleOf(n) ? '' : ' ph'}">${esc(titleOf(n) || '제목 없음')}</div>` +
-    `${n.hotkey ? `<span class="sb-hk">${esc(n.hotkey.label)}</span>` : ''}</div><div class="p">${esc(previewAfterTitle(n).slice(0, 80)) || '&nbsp;'}</div></div>`;
+  return `<div class="sb-item" data-id="${n.id}" data-c="${n.color}" draggable="true" style="--c:${NOTE_COLORS[n.color]}"><div class="sb-row"><div class="t${titleOf(n) ? '' : ' ph'}">${esc(titleOf(n) || '제목 없음')}</div>` +
+    `${n.hotkey ? `<span class="sb-hk">${esc(n.hotkey.label)}</span>` : ''}</div><div class="p">${esc(previewText(n, 80)) || '&nbsp;'}</div></div>`;
 }
-// like the board: full build only when the list itself changed, otherwise just the open note's row
+// like the board: only the rows that changed
 function renderSidebar(force) {
   if (view !== 'editor') return;
   const list = ordered(), sig = list.map(n => n.id).join(',');
   if (force || sig !== sbSig || !sbList.firstChild) {
     sbSig = sig;
     staleRows.clear();
-    sbList.innerHTML = list.map(sbItemHTML).join('');
+    drawNotes(sbList, list, sbItemHTML);
   } else {
-    const was = sbList.querySelector('.sb-item.on');
-    if (was && was.dataset.id !== cur) was.classList.remove('on');
     staleRows.add(cur);
     for (const id of staleRows) {
       const it = sbList.querySelector(`.sb-item[data-id="${id}"]`), n = noteById(id);
@@ -25,9 +23,12 @@ function renderSidebar(force) {
     }
     staleRows.clear();
   }
+  const was = sbList.querySelector('.on'), on = sbList.querySelector(`.sb-item[data-id="${cur}"]`);
+  if (was && was !== on) was.classList.remove('on');
+  if (on) on.classList.add('on');
+  if (sbMulti.size) for (const it of sbList.children) it.classList.toggle('msel', sbMulti.has(it.dataset.id));
   moveAgain();
   // the open note's row comes into view when a note is opened, not whenever the list is drawn: you may have scrolled
-  const on = sbList.querySelector('.on');
   if (on && cur !== sbShown && sbList.clientHeight) { sbShown = cur; on.scrollIntoView({ block: 'nearest' }); }
 }
 // Shift+click (range) / Ctrl+click (toggle) pick several rows; Delete or the right-click menu deletes them together.
@@ -143,7 +144,7 @@ sbList.addEventListener('contextmenu', e => {
     const ids = [...sbMulti];
     showMenu(e.clientX, e.clientY, [
       { label: `선택한 ${ids.length}개 삭제`, icon: 'i-trash', kbd: 'Del', danger: true, action: () => askDeleteNotes(ids, { list: true }) },
-      { label: '선택 해제', kbd: 'Esc', action: clearSb }
+      { label: '선택 해제', icon: 'i-close', kbd: 'Esc', action: clearSb }
     ]);
     return;
   }
@@ -196,7 +197,7 @@ $('#hColor').onclick = e => { const r = e.currentTarget.getBoundingClientRect();
 $('#hHotkey').onclick = () => setNoteHotkey(cur);
 $('#hPin').onclick = () => togglePin(cur);
 $('#hFloat').onclick = () => floatNote(cur);
-$('#hMore').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); popAnchorTop = r.top; noteMenu(cur, r.right - 220, r.bottom + 6); };
+$('#hMore').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); popAnchorTop = r.top; noteMenu(cur, r.right, r.bottom + 6); pop.style.left = Math.max(8, r.right - pop.offsetWidth) + 'px'; };
 $('#btnBack').onclick = showBoard;
 for (const g of $$('.vseg')) g.onclick = e => { const b = e.target.closest('button[data-home]'); if (b) setHome(b.dataset.home); };
 $('#btnSbNew').onclick = newNote;

@@ -772,8 +772,8 @@ function olMenu(li) {                             // the menu rows for a numbere
     updateToolbar();
   };
   return [
-    { label: '1부터 다시 시작', disabled: n === 1, action: run(() => startListAt(li, kind, 1)) },
-    { label: above ? `위 번호에 이어서 (${LIST_LOOK[kind](lastNum(above) + 1).trim()})` : '위 번호에 이어서', disabled: !above,
+    { label: '1부터 다시 시작', icon: 'i-olist', disabled: n === 1, action: run(() => startListAt(li, kind, 1)) },
+    { label: above ? `위 번호에 이어서 (${LIST_LOOK[kind](lastNum(above) + 1).trim()})` : '위 번호에 이어서', icon: 'i-up', disabled: !above,
       action: run(() => startListAt(li, kind, lastNum(above) + 1)) },
     { title: '번호 모양', chips: OL_LOOKS.map(([k, t]) => ({ label: t, on: k === kind })), pick: j => run(() => { L.dataset.type = OL_LOOKS[j][0]; })() }
   ];
@@ -1175,7 +1175,7 @@ function toolPop(kind, anchor) {
     const look = { div: 'font-size:13.5px', h1: 'font-size:19px;font-weight:800', h2: 'font-size:16.5px;font-weight:750', h3: 'font-size:14.5px;font-weight:700', blockquote: 'font-size:13.5px;border-left:3px solid var(--accent);padding-left:8px', pre: 'font:12.5px var(--mono)' };
     const now0 = (document.queryCommandValue('formatBlock') || 'div').toLowerCase();
     // what to type at a line's start for each (easy to forget): "# + Space" right beside it
-    showPop(r.left, r.bottom + 6, '<div class="mlabel">줄 맨 앞에서 입력 + Space로도 바뀌어요</div>' + BLOCKS.map(([t, l, k]) => `<button class="mit blk${t === now0 ? ' on' : ''}" data-v="${t}"${t === 'blockquote' || t === 'pre' ? ' title="빈 줄에서 Enter를 누르면 빠져나가요"' : ''}><span style="${look[t]}">${l}</span>${t === now0 ? '<b class="blk-on">✓</b>' : ''}<kbd>${k.trim() ? esc(k.trim()) + ' + Space' : ''}</kbd></button>`).join(''),
+    showPop(r.left, r.bottom + 6, '<div class="mlabel">줄 맨 앞에서 입력 + Space로도 바뀌어요</div>' + BLOCKS.map(([t, l, k]) => `<button class="mit blk${t === now0 ? ' on' : ''}" data-v="${t}"${t === 'blockquote' || t === 'pre' ? ' title="빈 줄에서 Enter를 누르면 빠져나가요"' : ''}><i class="mg">${t === now0 ? '✓' : ''}</i><span style="${look[t]}">${l}</span><kbd>${k.trim() ? esc(k.trim()) + ' + Space' : ''}</kbd></button>`).join(''),
       b => { setBlock(b.dataset.v); });
     menuOn = true;                                 // ↑ / ↓ / Enter / Esc, like the other menus
   } else if (kind === 'fg') {

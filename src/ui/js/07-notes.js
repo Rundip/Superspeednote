@@ -68,14 +68,16 @@ function deleteNotes(ids, o = {}) {
   if (gone.has(selId)) selId = nextSel;
   stateDirty = true; flushState();
   applyHotkeys();
-  if (wasOpen) { cur = null; if (o.list && noteById(selId)) showList(selId); else goHome(); } else rerender();
-  markSb();
-  if (view === 'board') { const c = grid.querySelector('.card.sel'); if (c) c.scrollIntoView({ block: 'nearest' }); }
-  else if (spot) {                                // drawing the list again went to the open note's row: back to where you were
-    sbToSpot(spot);
-    const on = wasOpen && sbList.querySelector('.on');   // the next note, now open, in view (it took the deleted one's place)
-    if (on) on.scrollIntoView({ block: 'nearest' });
-  }
+  glide(view === 'board' ? grid : sbList, () => {   // the others close the gap
+    if (wasOpen) { cur = null; if (o.list && noteById(selId)) showList(selId); else goHome(); } else rerender();
+    markSb();
+    if (view === 'board') { const c = grid.querySelector('.card.sel'); if (c) c.scrollIntoView({ block: 'nearest' }); }
+    else if (spot) {                              // drawing the list again went to the open note's row: back to where you were
+      sbToSpot(spot);
+      const on = wasOpen && sbList.querySelector('.on');   // the next note, now open, in view (it took the deleted one's place)
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    }
+  });
   const kept = items.filter(x => !x.empty).length, purged = items.length - kept;
   const label = items.length === 1 ? (purged ? '빈 메모를 삭제했어요' : `‘${titleOf(items[0].meta) || '제목 없음'}’ 메모를 휴지통으로 옮겼어요`)
     : purged ? `메모 ${items.length}개를 삭제했어요 · 빈 메모 ${purged}개는 휴지통에 남기지 않아요` : `메모 ${items.length}개를 휴지통으로 옮겼어요`;
@@ -99,8 +101,10 @@ function deleteNotes(ids, o = {}) {
     if (trashItems) { const ids = new Set(back.map(x => x.meta.id)); trashItems = trashItems.filter(t => !(t.m && ids.has(t.m.id))); renderTrash(); }
     stateDirty = true; flushState();
     applyHotkeys();
-    selId = back[0].meta.id; rerender();
-    if (view === 'board') { const c = grid.querySelector('.card.sel'); if (c) c.scrollIntoView({ block: 'nearest' }); }
+    glide(view === 'board' ? grid : sbList, () => {
+      selId = back[0].meta.id; rerender();
+      if (view === 'board') { const c = grid.querySelector('.card.sel'); if (c) c.scrollIntoView({ block: 'nearest' }); }
+    });
     if (wasOpen && noteById(wasOpen) && view === 'board' && !modalOpen()) openNote(wasOpen);
   };
   boardUndo = undoDel;
@@ -121,7 +125,7 @@ function duplicate(id) {
 }
 function togglePin(id) { const n = noteById(id); if (!n) return; n.pinned = !n.pinned; if (id === cur) sbShown = null; saveStateSoon(); rerender(); }   // (the list follows the open note to its new place)
 function setColor(id, c) { const n = noteById(id); if (!n) return; n.color = c; saveStateSoon(); rerender(); }
-function rerender() { if (view === 'board') renderBoard(true); else { renderSidebar(true); renderHead(); } }
+function rerender() { glide(view === 'board' ? grid : sbList, () => { if (view === 'board') renderBoard(true); else { renderSidebar(true); renderHead(); } }); }
 function copyText(id) {
   const t = noteText(id);
   navigator.clipboard.writeText(t).then(() => toast('텍스트로 복사했어요'), () => toast('복사하지 못했어요'));

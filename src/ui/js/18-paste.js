@@ -684,10 +684,10 @@ editor.addEventListener('contextmenu', e => {
     const lineW = editor.clientWidth - 104, natW = img.naturalWidth || lineW, curW = img.getBoundingClientRect().width;
     const px = f => Math.round(Math.min(natW, lineW * f));
     const size = f => () => edit(() => { if (f) img.style.width = px(f) + 'px'; else img.removeAttribute('style'); });
-    const near = w => Math.abs(curW - w) < 2;
-    items.push({ label: '작게 (⅓)', disabled: px(1 / 3) >= natW, on: near(px(1 / 3)), action: size(1 / 3) },
-      { label: '중간 (⅔)', disabled: px(2 / 3) >= natW, on: near(px(2 / 3)), action: size(2 / 3) },
-      { label: '원래 크기', on: !img.getAttribute('style'), action: size(0) }, { sep: true },
+    const near = w => Math.abs(curW - w) < 2, own = !img.getAttribute('style'), tick = on => ({ on, glyph: on ? '✓' : '' });
+    items.push(Object.assign({ label: '작게 (⅓)', disabled: px(1 / 3) >= natW, action: size(1 / 3) }, tick(!own && near(px(1 / 3)))),
+      Object.assign({ label: '중간 (⅔)', disabled: px(2 / 3) >= natW, action: size(2 / 3) }, tick(!own && near(px(2 / 3)))),
+      Object.assign({ label: '원래 크기', action: size(0) }, tick(own)), { sep: true },
       { label: '이미지 삭제', icon: 'i-trash', danger: true, action: () => edit(() => img.remove()) }, { sep: true });
   }
   items.push(
@@ -705,13 +705,13 @@ editor.addEventListener('contextmenu', e => {
       { label: '오른쪽 정렬', icon: 'i-al-r', kbd: kl('alignR'), on: all(c => c.classList.contains('al-r')), action: () => cellAlign('r') },
       { label: '천 단위 쉼표 (1,000)', glyph: '<b class="mg-n">1,0</b>', kbd: kl('numComma'), on: all(c => c.classList.contains('num')), action: cellNum });
     items.push({ sep: true },
-      { label: '위에 행 삽입', kbd: kl('rowAbove'), action: () => tableOp('rowAbove', t, td) },
-      { label: '아래에 행 삽입', kbd: kl('rowBelow'), action: () => tableOp('rowBelow', t, td) },
-      { label: '왼쪽에 열 삽입', kbd: kl('colBefore'), action: () => tableOp('colBefore', t, td) },
-      { label: '오른쪽에 열 삽입', kbd: kl('colAfter'), action: () => tableOp('colAfter', t, td) }, { sep: true },
-      { label: nr > 1 ? `행 ${nr}개 삭제` : '행 삭제', kbd: kl('delRow'), action: () => tableOp('delRow', t, td) },
-      { label: nc > 1 ? `열 ${nc}개 삭제` : '열 삭제', kbd: kl('delCol'), action: () => tableOp('delCol', t, td) }, { sep: true },
-      { label: t.classList.contains('hdr') ? '머리글 행 끄기' : '머리글 행 켜기', action: () => tableOp('header', t, td) },
+      { label: '위에 행 삽입', icon: 'i-row-up', kbd: kl('rowAbove'), action: () => tableOp('rowAbove', t, td) },
+      { label: '아래에 행 삽입', icon: 'i-row-dn', kbd: kl('rowBelow'), action: () => tableOp('rowBelow', t, td) },
+      { label: '왼쪽에 열 삽입', icon: 'i-col-l', kbd: kl('colBefore'), action: () => tableOp('colBefore', t, td) },
+      { label: '오른쪽에 열 삽입', icon: 'i-col-r', kbd: kl('colAfter'), action: () => tableOp('colAfter', t, td) }, { sep: true },
+      { label: nr > 1 ? `행 ${nr}개 삭제` : '행 삭제', icon: 'i-row-x', kbd: kl('delRow'), action: () => tableOp('delRow', t, td) },
+      { label: nc > 1 ? `열 ${nc}개 삭제` : '열 삭제', icon: 'i-col-x', kbd: kl('delCol'), action: () => tableOp('delCol', t, td) }, { sep: true },
+      { label: t.classList.contains('hdr') ? '머리글 행 끄기' : '머리글 행 켜기', icon: 'i-head', action: () => tableOp('header', t, td) },
       { label: '표 통째로 선택', icon: 'i-table', kbd: 'Alt+↑/↓ 옮기기', action: () => selectObj(t) },
       { label: '표 삭제', icon: 'i-trash', danger: true, action: () => tableOp('delTable', t, td) });
   } else if (!img) {                             // text formatting means nothing for a picture
@@ -719,9 +719,9 @@ editor.addEventListener('contextmenu', e => {
     if (om.length) items.push({ sep: true }, ...om);
     const pre = e.target.closest && e.target.closest('pre');
     if (pre && !pre.closest('td')) items.push({ sep: true },
-      { label: '코드란 통째로 선택', kbd: 'Esc', action: () => selectObj(pre) },
-      { label: '코드란 위로 옮기기', kbd: 'Alt+↑', action: () => moveObj(pre, true) },
-      { label: '코드란 아래로 옮기기', kbd: 'Alt+↓', action: () => moveObj(pre, false) });
+      { label: '코드란 통째로 선택', icon: 'i-all', kbd: 'Esc', action: () => selectObj(pre) },
+      { label: '코드란 위로 옮기기', icon: 'i-up', kbd: 'Alt+↑', action: () => moveObj(pre, true) },
+      { label: '코드란 아래로 옮기기', icon: 'i-down', kbd: 'Alt+↓', action: () => moveObj(pre, false) });
     items.push({ sep: true },
       { label: '굵게', glyph: '<b>B</b>', kbd: kl('bold'), action: () => fmt('bold') },
       { label: '밑줄', glyph: '<u>U</u>', kbd: kl('underline'), action: () => fmt('underline') },
@@ -733,7 +733,7 @@ editor.addEventListener('contextmenu', e => {
     const np = long && long.length > 5000 ? { mode: /\d{4}|\d,\d{3}/.test(long) ? 'on' : '' } : numPlan();
     if (np && np.mode) items.push({ label: '천 단위 쉼표 (1,000)', glyph: '<b class="mg-n">1,0</b>', kbd: kl('numComma'), on: np.mode === 'off', action: cellNum });
   }
-  items.push({ sep: true }, { label: '모두 선택', kbd: td ? '' : 'Ctrl+A', action: () => { clearNav(); editor.focus(); exec('selectAll'); } });
+  items.push({ sep: true }, { label: '모두 선택', icon: 'i-all', kbd: td ? '' : 'Ctrl+A', action: () => { clearNav(); editor.focus(); exec('selectAll'); } });
   showMenu(e.clientX, e.clientY, items);
 });
 

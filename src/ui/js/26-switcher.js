@@ -8,7 +8,7 @@ function openSwitcher() {
   const inp = $('#qsIn'), list = $('#qsList');
   let items = [], idx = 0, terms = [], shownN = 0;
   // rows are drawn 60 at a time (more as you scroll or arrow down): a word in every note must not lay out 1000 rows per key
-  const rowHTML = (x, i) => `<div class="qs-item${i === idx ? ' on' : ''}" data-i="${i}"><span class="c-dot" data-c="${x.n.color}" style="--c:${NOTE_COLORS[x.n.color]}"></span><div class="qs-txt"><b>${mark(titleOf(x.n) || '제목 없음', terms)}</b><small>${snippet(x.e, terms)}</small></div>${x.n.hotkey ? `<span class="chip">${esc(x.n.hotkey.label)}</span>` : ''}</div>`;
+  const rowHTML = (x, i) => `<div class="qs-item${i === idx ? ' on' : ''}" data-i="${i}"><span class="c-dot" data-c="${x.n.color}" style="--c:${NOTE_COLORS[x.n.color]}"></span><div class="qs-txt"><b>${mark(titleOf(x.n) || '제목 없음', terms)}</b><small>${terms.length ? snippet(x.e, terms) : esc(previewText(x.n, 120)) || '<span class="ph">비어 있음</span>'}</small></div>${x.n.hotkey ? `<span class="chip">${esc(x.n.hotkey.label)}</span>` : ''}</div>`;
   const more = upTo => {
     const to = Math.min(items.length, Math.max(upTo, shownN + 60));
     if (to <= shownN) return;
@@ -24,7 +24,7 @@ function openSwitcher() {
       const tl = { l: titleOf(n).toLowerCase() };
       let sc = terms.length && termAt(tl, terms[0], kinds[0]) === 0 ? 300 : 0;
       terms.forEach((t, j) => { if (termAt(tl, t, kinds[j]) >= 0) sc += 200; });
-      items.push({ n, e: textEntry(n.id), sc });
+      items.push({ n, e: terms.length ? textEntry(n.id) : null, sc });   // (nothing typed: each note's own preview)
     }
     items.sort((a, b) => b.sc - a.sc);            // stable: ties keep the board order (pinned first)
     idx = clamp(idx, 0, Math.max(0, items.length - 1));
@@ -71,16 +71,18 @@ function openSwitcher() {
 function mark(s, terms) { return terms.length ? marked(s, hitMap(s, terms), 0, s.length) : esc(s); }
 // a note's text (its textEntry) from a little before the first hit (lead characters), the hits marked
 function snippet(e, terms, lead = 24) {
+  // as on a card: a dot between lines; a to-do's "[x]" is for plain-text copies, not to be read here
+  const dots = s => s.replace(/\s*\n\s*/g, ' · ').replace(/\s+/g, ' ').replace(/([.!?:;,…]) · /g, '$1 ').replace(/ · /g, '\u00a0· '), box = s => dots(s.replace(/\[[ x]\] /g, '').replace(/^[ x]?\] /, ''));
   let i = -1;
   for (const t of terms) { const k = termAt(e, t, kindOf(t)); if (k >= 0 && k < e.l.length && (i < 0 || k < i)) i = k; }
   if (i < 0 && terms.some(isNum)) i = hitMap(e.l, terms.filter(isNum)).indexOf(1);   // only matched without its dashes
-  if (i < 0) { const t = e.t.slice(0, 300).replace(/\s+/g, ' ').trim(); return esc(t.slice(0, 70)) || '<span class="ph">비어 있음</span>'; }
+  if (i < 0) return esc(box(e.t.slice(0, 400).trim()).slice(0, 120)) || '<span class="ph">비어 있음</span>';
   const a = Math.max(0, i - lead * 3);
-  let s = e.t.slice(a, i + 200).replace(/\s+/g, ' ');
-  if (!a) s = s.trimStart();
-  const hit = hitMap(s, terms);
+  const raw = a ? e.t.slice(a, i + 200) : e.t.slice(0, i + 200).trimStart();
+  let s = box(raw), hit = hitMap(s, terms);
+  if (!hit.includes(1)) { s = dots(raw); hit = hitMap(s, terms); }   // ("[x]" itself was looked for)
   let b = Math.max(0, hit.indexOf(1) - lead);
-  while (s[b] === ' ') b++;
+  while (b < s.length && !hit[b] && (a || b) && /[\s,.;:·)]/.test(s[b])) b++;
   return (a || b ? '…' : '') + marked(s, hit, b, Math.min(s.length, b + 120));
 }
 function hitText(s, t) {                          // what search word t matched in s: '김철수' for ㄱㅊㅅ, '02-1234' for 021234

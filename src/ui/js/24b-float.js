@@ -110,7 +110,7 @@ function onFloatMeta(arg) {                       // "title, colour, look" from 
   n.title = title || ''; if (NOTE_COLORS[color]) n.color = color;
   try {
     const l = JSON.parse(look || '{}');
-    if (l.theme && l.theme !== st.theme) { st.theme = l.theme; applyTheme(); host.send('theme', st.theme); }
+    if (l.theme && l.theme !== st.theme) swapTheme(l.theme);
     if (l.font && l.font !== st.font) { st.font = l.font; applyFont(); }
   } catch (e) { /* keep the look it has */ }
   floatHead();

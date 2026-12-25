@@ -80,6 +80,12 @@ function previewAfterTitle(n) {                   // don't repeat a first-line t
   const pv = n.preview || '';
   return !n.title && n.line1 && pv.startsWith(n.line1) ? pv.slice(n.line1.length).replace(/^\s*·?\s*/, '') : pv;
 }
+// ...as it is drawn on a card / in a list: a line never starts with the dot between two lines (a no-break space keeps it
+// at the end of the line above), and none after a sentence that already ends ("부탁드립니다. · 감사합니다." read doubled)
+function previewText(n, max) {
+  const s = previewAfterTitle(n);
+  return (s.length > max ? s.slice(0, max).trimEnd() + '…' : s).replace(/([.!?:;,…]) · /g, '$1 ').replace(/ · /g, '\u00a0· ');
+}
 const textCache = new Map();                      // id -> { u: updated, t: plain text, l: lower-cased }
 function textEntry(id) {
   if (id === cur) flushNote();
